@@ -921,6 +921,7 @@ function renderArrears() {
   if (f === "unchecked") list = list.filter(r => !r.m.gainCheck || r.m.gainCheck === "unchecked");
   if (f === "checking") list = list.filter(r => lastAnswer(r.m.id) === "checking");
   if (f === "none") list = list.filter(r => r.m.gainCheck === "none");
+  if (f === "noform") list = list.filter(r => noForm(r.m));
   if (f === "hascheck") list = list.filter(r => r.m.gainCheck === "has");
   if (f === "exempt") list = list.filter(r => r.m.gainCheck === "exempt");
   if (f === "unpaid") list = list.filter(r => r.open > 0);
@@ -942,10 +943,11 @@ function renderArrears() {
     <div class="card stat"><div class="hint">会員への聞き取り</div><div class="num">${checked}<small> / ${target.length}人 確認済み</small></div>
       <div class="sbreak">${(() => { const c = k => target.filter(m => (m.gainCheck || "unchecked") === k).length;
         return [["hascheck", "未入金あり", c("has"), "red"], ["none", "未入金なし", c("none"), ""], ["unchecked", "まだ聞き取りしていない", c("unchecked"), "orange"], ["exempt", "対象外（聞き取り不要）", exempt, "gray"]]
+          .concat([["noform", "うちフォーム未回答", mem.filter(noForm).length, "orange"]])
           .map(([k, label, n, col]) => `<a href="javascript:void 0" class="${f === k ? "on" : ""} ${col}" onclick="arrGo('${k}')">${label} <b>${n}人</b></a>`).join(""); })()}</div></div>
   </div>
   <div class="toolbar noprint">
-    <div class="chips">${chip("unpaid", "未入金が残っている会員")}${chip("settled", "精算が終わった会員")}${chip("fill", "あとで埋める取引（日付不明・金額未確定）")}${chip("none", "未入金なしと回答した会員")}${chip("unchecked", "まだ聞き取りしていない会員")}${f === "hascheck" ? chip("hascheck", "聞き取り：未入金あり") : ""}${f === "exempt" ? chip("exempt", "対象外の会員") : ""}${chip("needev", "証拠を集める必要がある")}${chip("noev", "証拠が存在しない")}${chip("checking", "確認中のまま")}</div>
+    <div class="chips">${chip("unpaid", "未入金が残っている会員")}${chip("settled", "精算が終わった会員")}${chip("fill", "あとで埋める取引（日付不明・金額未確定）")}${chip("none", "未入金なしと回答した会員")}${chip("noform", `フォーム未回答の会員（${mem.filter(noForm).length}）`)}${f === "unchecked" ? chip("unchecked", "まだ聞き取りしていない会員") : ""}${f === "hascheck" ? chip("hascheck", "聞き取り：未入金あり") : ""}${f === "exempt" ? chip("exempt", "対象外の会員") : ""}${chip("needev", "証拠を集める必要がある")}${chip("noev", "証拠が存在しない")}${chip("checking", "確認中のまま")}</div>
     <div style="margin-left:auto;display:flex;gap:6px"><button class="btn sm" onclick="arrAll(true)">すべて開く</button><button class="btn sm" onclick="arrAll(false)">すべて閉じる</button></div>
   </div>
   ${list.length ? list.map(r => `
@@ -953,7 +955,7 @@ function renderArrears() {
       <div class="arrhead" onclick="toggleArr('${r.m.id}')">
         <span class="chev">▶</span>
         <div class="grow"><span class="meta">${esc(r.m.salonNo || "")}</span> <b>${esc(r.m.name)}</b>${r.m.nick ? ` <span class="meta">（${esc(r.m.nick)}）</span>` : ""}
-          <span class="tag ${r.m.gainCheck === "has" ? "t-red" : r.m.gainCheck === "none" ? "t-green" : "t-gray"}">聞き取り：${CHECK[r.m.gainCheck || "unchecked"]}</span>
+          <span class="tag ${r.m.gainCheck === "has" ? "t-red" : r.m.gainCheck === "none" ? "t-green" : "t-gray"}">聞き取り：${CHECK[r.m.gainCheck || "unchecked"]}</span>${noForm(r.m) ? ` <span class="tag t-orange">フォーム未回答</span>` : ""}
           ${r.l.some(needFill) ? `<span class="tag t-orange">あとで埋める ${r.l.filter(needFill).length}</span>` : ""}</div>
         <div style="text-align:right;white-space:nowrap"><b class="red" style="font-size:16px">${r.unpaid.toLocaleString()}円</b><div class="meta">${r.open ? `${r.open}件・${r.qty}個${r.unk ? `（金額未確定${r.unk}件）` : ""}` : r.l.length ? "精算済み" : "記録なし"}${r.settled ? `　精算済み ${r.settled.toLocaleString()}円` : ""}</div></div>
       </div>
@@ -967,6 +969,7 @@ function renderArrears() {
       </div>
     </div>`).join("") : `<div class="card empty">該当する会員はいません</div>`}`;
 }
+const noForm = m => m.status !== "left" && !isSub(m) && m.gainCheck !== "exempt" && !subsOf(m.id).length; // 回答フォームから一度も回答していない会員
 function arrGo(f) { ui.arrFilter = f; renderArrears(); document.querySelector("#v-arrears .toolbar")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
 function toggleArr(id) {
   ui.arrOpen = { ...(ui.arrOpen || {}), [id]: !ui.arrOpen?.[id] };
