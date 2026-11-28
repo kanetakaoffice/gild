@@ -78,7 +78,7 @@ h3{font-size:15px;margin:0 0 8px}
 .btn.gold{background:var(--gold);color:#fff;border-color:var(--gold)}
 .btn.sm{padding:2px 8px;font-size:12px}
 .btn.danger{color:var(--red)}
-.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;scroll-margin-top:100px}
 .toolbar input[type=search]{flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fff}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 11px;font-size:12px}
@@ -106,6 +106,12 @@ h3{font-size:15px;margin:0 0 8px}
 .notecol{font-size:12px;color:#888;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;margin-top:1px}
 .notecol.open{white-space:normal;overflow:visible}
 @media print{.notecol{white-space:normal;max-width:none}}
+.sclick{cursor:pointer;transition:border-color .15s}.sclick:hover,.sclick.son{border-color:var(--gold)}
+.sgo{float:right;font-size:11px;color:var(--gold)}
+.sbreak{display:flex;flex-direction:column;gap:2px;margin-top:8px;font-size:13px}
+.sbreak a{color:inherit;text-decoration:none;padding:3px 8px;border-radius:6px;display:flex;justify-content:space-between}
+.sbreak a:hover,.sbreak a.on{background:var(--gold-soft)}.sbreak a.red b{color:var(--red)}.sbreak a.orange b{color:#a8661c}.sbreak a.gray{color:#888}
+@media print{.sgo,.sbreak{display:none}}
 .iss-plan{font-size:13px;white-space:pre-wrap;margin-top:3px;color:#444}
 .chip.on{background:var(--dark);color:#fff;border-color:var(--dark)}
 
@@ -539,6 +545,7 @@ function monthApplies(m, k) {
   if (m.joinDate && k < ym(m.joinDate)) return false;
   if ((m.status === "left" || m.status === "leaving") && m.leftDate && k > ym(m.leftDate)) return false;
   if (m.status === "left" && !m.leftDate) return false;
+  if (feeFor(m, k) === 0) return false; // 月額0円の月（運営・スタッフなど）は支払い対象外
   return true;
 }
 
@@ -843,6 +850,9 @@ function renderArrears() {
   if (f === "settled") list = list.filter(r => r.l.length && r.open === 0);
   if (f === "unchecked") list = list.filter(r => !r.m.gainCheck || r.m.gainCheck === "unchecked");
   if (f === "checking") list = list.filter(r => lastAnswer(r.m.id) === "checking");
+  if (f === "none") list = list.filter(r => r.m.gainCheck === "none");
+  if (f === "hascheck") list = list.filter(r => r.m.gainCheck === "has");
+  if (f === "exempt") list = list.filter(r => r.m.gainCheck === "exempt");
   if (f === "unpaid") list = list.filter(r => r.open > 0);
   if (f === "fill") list = list.filter(r => r.l.some(needFill)).map(r => ({ ...r, l: r.l.filter(needFill) }));
   if (f === "needev") list = list.filter(r => r.l.some(needEv)).map(r => ({ ...r, l: r.l.filter(needEv) }));
@@ -857,12 +867,15 @@ function renderArrears() {
   ${renderFormSubs()}
   <div class="printonly"><h2>GILD　GAIN代表による会員への未入金一覧（${fmtDY(todayStr())} 時点）</h2></div>
   <div class="grid3">
-    <div class="card stat"><div class="hint">未入金 合計</div><div class="num red">${total.toLocaleString()}<small>円</small></div><div class="meta">${openCnt}件・${qtyAll}個</div>${unkCnt ? `<div class="meta" style="color:#a8661c">ほかに金額未確定 ${unkCnt}件</div>` : ""}${dateCnt ? `<div class="meta" style="color:#a8661c">日付不明 ${dateCnt}件</div>` : ""}${needAmt ? `<div class="meta">うち証拠を集める必要あり ${needAmt.toLocaleString()}円</div>` : ""}${noAmt ? `<div class="meta">うち証拠が存在しない ${noAmt.toLocaleString()}円</div>` : ""}</div>
-    <div class="card stat"><div class="hint">精算済み 合計</div><div class="num">${settled.toLocaleString()}<small>円</small></div></div>
-    <div class="card stat"><div class="hint">会員への聞き取り</div><div class="num">${checked}<small> / ${target.length}人 確認済み</small></div>${exempt ? `<div class="meta">ほかに対象外 ${exempt}人（聞き取り不要）</div>` : ""}</div>
+    <div class="card stat sclick ${f === "unpaid" ? "son" : ""}" onclick="arrGo('unpaid')"><div class="hint">未入金 合計 <span class="sgo">一覧へ →</span></div><div class="num red">${total.toLocaleString()}<small>円</small></div><div class="meta">${openCnt}件・${qtyAll}個</div>${unkCnt ? `<div class="meta" style="color:#a8661c">ほかに金額未確定 ${unkCnt}件</div>` : ""}${dateCnt ? `<div class="meta" style="color:#a8661c">日付不明 ${dateCnt}件</div>` : ""}${needAmt ? `<div class="meta">うち証拠を集める必要あり ${needAmt.toLocaleString()}円</div>` : ""}${noAmt ? `<div class="meta">うち証拠が存在しない ${noAmt.toLocaleString()}円</div>` : ""}</div>
+    <div class="card stat sclick ${f === "settled" ? "son" : ""}" onclick="arrGo('settled')"><div class="hint">精算済み 合計 <span class="sgo">一覧へ →</span></div><div class="num">${settled.toLocaleString()}<small>円</small></div>${(() => { const n = mem.filter(m => { const l = arrOf(m.id); return l.length && !l.some(isOpen); }).length; return n ? `<div class="meta">精算が終わった会員 ${n}人</div>` : ""; })()}</div>
+    <div class="card stat"><div class="hint">会員への聞き取り</div><div class="num">${checked}<small> / ${target.length}人 確認済み</small></div>
+      <div class="sbreak">${(() => { const c = k => target.filter(m => (m.gainCheck || "unchecked") === k).length;
+        return [["hascheck", "未入金あり", c("has"), "red"], ["none", "未入金なし", c("none"), ""], ["unchecked", "まだ聞き取りしていない", c("unchecked"), "orange"], ["exempt", "対象外（聞き取り不要）", exempt, "gray"]]
+          .map(([k, label, n, col]) => `<a href="javascript:void 0" class="${f === k ? "on" : ""} ${col}" onclick="arrGo('${k}')">${label} <b>${n}人</b></a>`).join(""); })()}</div></div>
   </div>
   <div class="toolbar noprint">
-    <div class="chips">${chip("unpaid", "未入金が残っている会員")}${chip("settled", "精算が終わった会員")}${chip("fill", "あとで埋める取引（日付不明・金額未確定）")}${chip("unchecked", "まだ聞き取りしていない会員")}${chip("needev", "証拠を集める必要がある")}${chip("noev", "証拠が存在しない")}${chip("checking", "確認中のまま")}</div>
+    <div class="chips">${chip("unpaid", "未入金が残っている会員")}${chip("settled", "精算が終わった会員")}${chip("fill", "あとで埋める取引（日付不明・金額未確定）")}${chip("none", "未入金なしと回答した会員")}${chip("unchecked", "まだ聞き取りしていない会員")}${f === "hascheck" ? chip("hascheck", "聞き取り：未入金あり") : ""}${f === "exempt" ? chip("exempt", "対象外の会員") : ""}${chip("needev", "証拠を集める必要がある")}${chip("noev", "証拠が存在しない")}${chip("checking", "確認中のまま")}</div>
     <div style="margin-left:auto;display:flex;gap:6px"><button class="btn sm" onclick="arrAll(true)">すべて開く</button><button class="btn sm" onclick="arrAll(false)">すべて閉じる</button></div>
   </div>
   ${list.length ? list.map(r => `
@@ -884,6 +897,7 @@ function renderArrears() {
       </div>
     </div>`).join("") : `<div class="card empty">該当する会員はいません</div>`}`;
 }
+function arrGo(f) { ui.arrFilter = f; renderArrears(); document.querySelector("#v-arrears .toolbar")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
 function toggleArr(id) {
   ui.arrOpen = { ...(ui.arrOpen || {}), [id]: !ui.arrOpen?.[id] };
   document.getElementById("arr-" + id)?.classList.toggle("open", !!ui.arrOpen[id]);
