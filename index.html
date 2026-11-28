@@ -896,8 +896,8 @@ function renderPay() {
     <span class="hint" style="margin-left:8px">「未」をタップで支払い済みに。「済」をタップすると金額の修正・未払いに戻すができます。入会前・退会後の月は対象外（−）です。</span>
   </div>
   ${list.length ? `<div class="scroll"><table class="tbl pay">
-    <tr><th class="nmc">氏名</th><th>入会金</th>${months.map(mk => `<th>${Number(mk.slice(5))}月</th>`).join("")}<th class="sumc">${y}年 支払い合計</th><th class="sumc">未払い額</th></tr>
-    ${list.map(m => `<tr><td class="nmc"><span class="nm" style="cursor:pointer" onclick="go('detail','${m.id}')">${esc(m.name)}</span></td>
+    <tr><th class="nmc">サロン名</th><th>入会金</th>${months.map(mk => `<th>${Number(mk.slice(5))}月</th>`).join("")}<th class="sumc">${y}年 支払い合計</th><th class="sumc">未払い額</th></tr>
+    ${list.map(m => `<tr><td class="nmc"><span class="nm" style="cursor:pointer" onclick="go('detail','${m.id}')"><span class="meta">${esc(m.salonNo || "")}</span> <b>${esc(m.nick || m.name)}</b></span>${m.nick ? `<div class="meta" style="font-size:11px">${esc(m.name)}</div>` : ""}${payLinkedTo(m.id).length ? `<div class="meta" style="font-size:11px">＋${payLinkedTo(m.id).map(x => esc(x.nick || x.name)).join("・")}の分</div>` : ""}</td>
       ${(() => { const e = entryInfo(m); return `<td>${e.st === "free" ? `<button class="pc na" disabled title="入会金なし">−</button><div class="pfee">なし</div></td>` : `<button class="pc ${e.st === "done" ? "paid" : e.st === "part" ? "part" : "unpaid"}" title="${e.fee != null ? "入会金 " + e.fee.toLocaleString() + "円・支払い済み " + e.paid.toLocaleString() + "円" : ""}" onclick="toggleEntry('${m.id}')">${e.st === "done" ? "済" : e.st === "part" ? "一部" : "未"}</button>${e.fee != null ? `<div class="pfee">${e.st === "part" ? "残" + man(e.rest) : man(e.fee)}</div>` : ""}</td>`}`; })()}
       ${months.map(mk => { const na = !monthApplies(m, mk), p = isPaid(m.id, mk);
         const f = na ? null : feeFor(m, mk);
