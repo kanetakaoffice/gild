@@ -647,7 +647,7 @@ function renderHome() {
         ${todo.length ? cut(todo, "care").map(t => t.iss ? issRow(t.iss) : careRow(t)).join("") + more("care", todo.length) : `<div class="empty">未完了のものはありません</div>`}
       </div>
       <div class="card"><h3>フォローが必要<span class="cnt">${idle.length}</span><span class="meta" style="font-weight:400;margin-left:8px">${CONFIG.idleDays}日以上ミーティングなし・次回未定</span></h3>
-        ${idle.length ? cut(idle, "idle").map(m => `<div class="row rowlink" onclick="openRow('${m.id}')"><div class="grow">${nm(m)} ${courseTag(m.course)}<div class="meta">前回：${lastLabel(m.id, true)}</div></div><button class="btn sm" onclick="event.stopPropagation();openMember('${m.id}')">次回MTGを入れる</button></div>`).join("") + more("idle", idle.length) : `<div class="empty">該当する会員はいません</div>`}
+        ${idle.length ? cut(idle, "idle").map(m => `<div class="row rowlink" onclick="openRow('${m.id}')"><div class="grow">${nm(m)} ${courseTag(m.course)}<div class="meta">前回：${lastLabel(m.id, true)}</div></div><button class="btn sm" onclick="event.stopPropagation();openNext('${m.id}')">次回MTGを入れる</button></div>`).join("") + more("idle", idle.length) : `<div class="empty">該当する会員はいません</div>`}
       </div>
       ${entryPart.length ? `<div class="card"><h3>入会金 分割中<span class="cnt">${entryPart.length}</span><span class="meta" style="font-weight:400;margin-left:8px">残り合計 ${entryPart.reduce((a, m) => a + entryInfo(m).rest, 0).toLocaleString()}円</span></h3>
         ${cut(entryPart, "entry").map(m => { const e = entryInfo(m), last = e.pays[e.pays.length - 1];
@@ -768,6 +768,20 @@ function delGoal(id, gid) {
     await save("DELETE", `members/${id}/goalLog/${gid}`); await save("PATCH", `members/${id}`, { goal: m.goal, progress: m.progress, progressAt: m.progressAt });
   });
 }
+function openNext(id) {
+  const m = state.members[id];
+  modal(`<h3>次回ミーティング — ${esc(m.name)}${m.nick ? `（${esc(m.nick)}）` : ""}</h3>
+    <div class="f2"><div class="f"><label>日付</label><input id="nxDate" type="date" value="${esc(m.nextMtg)}"></div>
+    <div class="f"><label>開始時刻（あれば）</label><input id="nxTime" type="time" value="${esc(m.nextMtgTime)}"></div></div>
+    <p class="hint">ミーティングを記録するときにも、次回の日付を入れられます。</p>
+    <div class="mact">${m.nextMtg ? `<button class="btn danger" style="margin-right:auto" onclick="saveNext('${id}', true)">予定を消す</button>` : ""}<button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveNext('${id}')">保存</button></div>`);
+}
+async function saveNext(id, clear) {
+  const d = clear ? "" : $("nxDate").value, patch = { nextMtg: d, nextMtgTime: d ? $("nxTime").value : "" };
+  if (!clear && !d) { alert("日付を入力してください"); return; }
+  Object.assign(state.members[id], patch); closeModal(); render(); toast(clear ? "予定を消しました" : "次回ミーティングを保存しました");
+  await save("PATCH", `members/${id}`, patch);
+}
 function openMemo(id) {
   const m = state.members[id];
   modal(`<h3>メモ（会員の背景など） — ${esc(m.name)}</h3>
@@ -806,7 +820,7 @@ function renderDetail() {
         h.forEach((x, i) => seg.push(`${ymLabel(x.from)}〜${h[i + 1] ? ymLabel(prevYM(h[i + 1].from)) : ""}：${Number(x.fee).toLocaleString()}円`));
         return `<div class="meta">${seg.join("　→　")}</div>`; })()}</dd>
       ${(() => { const y = Number(curYM().slice(0, 4)), t = yearSums({ id, ...m }, y); return `<dt>${y}年の支払い</dt><dd>${t.paid.toLocaleString()}円${t.due ? `　<span class="red">未払い ${t.due.toLocaleString()}円</span>` : ""}</dd>`; })()}`}
-      <dt>次回MTG</dt><dd><b>${nextLabel(m, true)}</b></dd>
+      <dt>次回MTG</dt><dd><b>${nextLabel(m, true)}</b>　<button class="btn sm" onclick="openNext('${id}')">${m.nextMtg ? "変更" : "予定を入れる"}</button></dd>
       ${m.email ? `<dt>メール</dt><dd><a href="mailto:${esc(m.email)}">${esc(m.email)}</a></dd>` : ""}
       ${m.phone ? `<dt>電話番号</dt><dd><a href="tel:${esc(m.phone)}">${esc(m.phone)}</a></dd>` : ""}
       ${m.contact ? `<dt>LINE名など</dt><dd>${esc(m.contact)}</dd>` : ""}
@@ -815,11 +829,11 @@ function renderDetail() {
         return `<dt>紹介した会員</dt><dd>${rb.length}人${lv || lf ? `<span class="meta">（${[lv ? "退会予定 " + lv + "人" : "", lf ? "退会 " + lf + "人" : ""].filter(Boolean).join("・")}）</span>` : ""}<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${rb.map(x => `<span class="tag ${x.status === "left" ? "t-gray" : x.status === "leaving" ? "t-orange" : "t-green"}" style="cursor:pointer" onclick="go('detail','${x.id}')">${x.salonNo ? esc(x.salonNo) + " " : ""}${esc(x.name)}${x.status && x.status !== "active" ? "・" + STATUS[x.status] : ""}</span>`).join("")}</div></dd>`; })()}
       <dt>契約書</dt><dd><span class="tag ${m.contractStatus === "signed" ? "t-green" : m.contractStatus === "sent" ? "t-orange" : "t-gray"}">${CONTRACT[m.contractStatus || "none"]}</span>${m.contractDate ? "　" + fmtDY(m.contractDate) : ""}</dd>
     </dl>
-    <div class="lbl hint" style="margin-top:12px">月額の支払い（直近6か月・「未」をタップで支払い済み、「済」をタップで金額の修正）</div>
+    ${m.noFee || isSub(m) ? "" : `<div class="lbl hint" style="margin-top:12px">月額の支払い（直近6か月・「未」をタップで支払い済み、「済」をタップで金額の修正）</div>
     <div class="strip">${months.map(k => {
       const na = !monthApplies(m, k), p = isPaid(id, k);
       return `<div class="m"><button class="pc ${na ? "na" : p ? "paid" : "unpaid"}" ${na ? "disabled" : `onclick="togglePay('${id}','${k}')"`}>${na ? "−" : p ? "済" : "未"}</button><div>${Number(k.slice(5))}月</div>${!na && (p || feeFor(m, k) != null) ? `<div class="pfee">${((p ? paidAmt({ id, ...m }, k) : feeFor(m, k)) / 10000)}万</div>` : ""}</div>`;
-    }).join("")}</div>
+    }).join("")}</div>`}
   </div>
   ${goalCard(id)}
   ${["leaving", "left"].includes(m.status) ? `<div class="card" id="d-leave" style="border-color:#f0d9b5;scroll-margin-top:80px">
@@ -1752,15 +1766,15 @@ function openMember(id) {
       <div class="f"><label>退会の理由</label><input id="fLeaveReason" value="${esc(m.leaveReason)}" placeholder="例：HAYATO退会に伴い"></div>
       <div class="f"><label>やり取りの記録（日付と事実だけを書くのがおすすめ）</label><textarea id="fLeaveLog" style="min-height:70px" placeholder="例：11/10 全体ミーティングで退会の意向を伝えられた">${esc(m.leaveLog)}</textarea></div>
     </div>
+    <div id="noFeeWrap"><label class="chk" style="color:inherit;font-size:14px;margin:0 0 12px"><input type="checkbox" id="fNoFee" ${m.noFee ? "checked" : ""}>運営側の人（入会金・月額の支払いの対象外にする）</label></div>
+    <div id="feeWrap">
     <div class="f2"><div class="f"><label>入会金（円）</label><input id="fEntry" type="number" inputmode="numeric" value="${esc(m.entryFee)}"></div>
     <div class="f"><label>月額（円）<span class="meta">　変更履歴がある場合は、最初の変更より前の金額</span></label><input id="fFee" type="number" inputmode="numeric" value="${esc(m.fee)}"></div></div>
-    <label class="chk" style="color:inherit;font-size:14px;margin:0 0 12px"><input type="checkbox" id="fNoFee" ${m.noFee ? "checked" : ""}>運営側の人（入会金・月額の支払いの対象外にする）</label>
     <div class="f"><label>月額の変更履歴（何月分から、いくらに変わったか）</label>
       <div id="fhList">${histOf(m).map(h => fhRow(h.from, h.fee)).join("")}</div>
       <button type="button" class="btn sm" onclick="$('fhList').insertAdjacentHTML('beforeend', fhRow('', ''))">＋ 金額の変更を追加</button></div>
     <input type="checkbox" id="fEntryPaid" class="hidden" ${m.entryPaid ? "checked" : ""}><div class="hint" style="margin:-6px 0 12px">入会金の支払い（分割を含む）は、会員ページの「支払いを記録・確認」から入力します。</div>
-    <div class="f2"><div class="f"><label>次回ミーティング日</label><input id="fNext" type="date" value="${esc(m.nextMtg)}"></div>
-    <div class="f"><label>開始時刻</label><input id="fNextTime" type="time" value="${esc(m.nextMtgTime)}"></div></div>
+    </div>
     <div class="f2"><div class="f"><label>メールアドレス</label><input id="fEmail" type="email" value="${esc(m.email)}"></div>
     <div class="f"><label>電話番号</label><input id="fPhone" type="tel" value="${esc(m.phone)}"></div></div>
     <div class="f2"><div class="f"><label>LINE名など</label><input id="fContact" value="${esc(m.contact)}"></div>
@@ -1774,6 +1788,8 @@ function openMember(id) {
   $("fRefSel").onchange = refSync; refSync();
   const sync = () => { const v = $("fStatus").value; $("leftWrap").classList.toggle("hidden", v !== "left" && v !== "leaving"); $("fLeftLbl").textContent = v === "leaving" ? "退会予定日（この月まで支払い対象）" : "退会日（この月まで支払い対象）"; };
   $("fStatus").onchange = sync; sync();
+  const feeSync = () => { const sub = !!$("fParent").value; $("noFeeWrap").classList.toggle("hidden", sub); $("feeWrap").classList.toggle("hidden", sub || $("fNoFee").checked); }; // 支払いの対象外なら金額の欄を隠す
+  $("fNoFee").onchange = feeSync; $("fParent").onchange = feeSync; feeSync();
 }
 async function saveMember(id) {
   const name = $("fName").value.trim();
@@ -1786,7 +1802,7 @@ async function saveMember(id) {
     leaveReason: $("fLeaveReason").value.trim(), leaveLog: $("fLeaveLog").value.trim(),
     entryFee: num($("fEntry").value), fee: num($("fFee").value), entryPaid: $("fEntryPaid").checked,
     feeHistory: (() => { const o = {}; document.querySelectorAll(".fhrow").forEach(r => { const f = r.querySelector(".fhFrom").value, v = r.querySelector(".fhFee").value; if (f && v !== "") o[f] = { from: f, fee: Number(v) }; }); return Object.keys(o).length ? o : null; })(),
-    nextMtg: $("fNext").value, nextMtgTime: $("fNext").value ? $("fNextTime").value : "", contact: $("fContact").value.trim(), updatedAt: Date.now(),
+    contact: $("fContact").value.trim(), updatedAt: Date.now(),
     referrerId: ["", "__other"].includes($("fRefSel").value) ? "" : $("fRefSel").value,
     referrer: $("fRefSel").value === "__other" ? $("fRef").value.trim() : "", contractStatus: $("fContract").value, contractDate: $("fContractDate").value,
   };
