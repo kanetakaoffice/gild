@@ -682,7 +682,8 @@ function renderMembers() {
   <div class="toolbar">
     <div class="chips">${chip("course", "all", "すべてのコース")}${chip("course", "store", "店舗")}${chip("course", "online", "電脳")}${chip("course", "both", "両方")}${chip("course", "none", "未設定")}</div>
     <div class="chips"><span class="meta" style="align-self:center">契約書：</span>${chip("contract", "all", "すべて")}${chip("contract", "none", "未送付")}${chip("contract", "sent", "送付済み")}${chip("contract", "signed", "締結済み")}</div>
-    <div class="chips" style="margin-left:auto">${chip("status", "active", "在籍")}${chip("status", "leaving", "退会予定")}${chip("status", "paused", "休会")}${chip("status", "left", "退会")}${chip("status", "all", "すべて")}</div>
+    <div class="chips" style="margin-left:auto">${(() => { const all = membersArr(), n = st => all.filter(m => (m.status || "active") === st).length;
+      return chip("status", "active", `在籍（${n("active")}）`) + chip("status", "leaving", `退会予定（${n("leaving")}）`) + chip("status", "paused", `休会（${n("paused")}）`) + chip("status", "left", `退会（${n("left")}）`) + chip("status", "all", `すべて（${all.length}）`); })()}</div>
   </div>
   <div id="memTable"></div>`;
   renderMembersTable(list);
@@ -703,7 +704,8 @@ function renderMembersTable(list) {
     list = l;
   }
   const k = curYM();
-  $("memTable").innerHTML = list.length ? `
+  const staff = list.filter(m => m.noFee).length, subs = list.filter(isSub).length;
+  $("memTable").innerHTML = `<div class="meta" style="margin:0 0 8px 2px">${list.length}人を表示中${staff || subs ? `（うち${[staff ? `運営側 ${staff}人` : "", subs ? `別アカウント ${subs}人` : ""].filter(Boolean).join("・")}）` : ""}</div>` + (list.length ? `
   <div class="scroll"><table class="tbl">
     <tr>${[["no", "No"], ["kana", "氏名"]].map(([k, l]) => sortTh(k, l)).join("")}<th>サロン名</th><th>コース</th>${sortTh("next", "次回MTG")}${sortTh("last", "前回MTG", "hide-sp")}<th>今月</th><th>未対応</th></tr>
     ${list.map(m => {
@@ -716,7 +718,7 @@ function renderMembersTable(list) {
         <td>${pay}</td><td>${c ? `<span class="tag t-red">${c}件</span>` : ""}</td></tr>`;
     }).join("")}
   </table></div>
-  <div class="hint" style="margin-top:6px">${list.length}人</div>` : `<div class="card empty">該当する会員はいません</div>`;
+  ` : `<div class="card empty">該当する会員はいません</div>`);
 }
 
 /* ---------- 会員詳細 ---------- */
@@ -893,6 +895,7 @@ function renderPay() {
   $("v-pay").innerHTML = pbar("支払い", `<button class="btn gold" onclick="openPayBulk()">まとめて「済」にする</button><button class="btn" onclick="openFeeBulk()">入会金・月額を一括設定</button>`) + `
   <div class="toolbar">
     <button class="btn" onclick="ui.payYear--;renderPay()">◀</button><b>${y}年</b><button class="btn" onclick="ui.payYear++;renderPay()">▶</button>
+    <span class="meta" style="margin-left:6px">支払いの対象 <b style="color:var(--ink)">${list.length}人</b>${(() => { const ex = membersArr().filter(m => m.status !== "left"), st = ex.filter(m => m.noFee).length, pw = ex.filter(m => payPartner(m) && !m.noFee && !isSub(m)).length, sb = ex.filter(isSub).length; const p = [st ? `運営側 ${st}人` : "", pw ? `まとめて支払い ${pw}人` : "", sb ? `別アカウント ${sb}人` : ""].filter(Boolean); return p.length ? `（対象外：${p.join("・")}）` : ""; })()}</span>
     <span class="hint" style="margin-left:8px">「未」をタップで支払い済みに。「済」をタップすると金額の修正・未払いに戻すができます。入会前・退会後の月は対象外（−）です。</span>
   </div>
   ${list.length ? `<div class="scroll"><table class="tbl pay">
