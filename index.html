@@ -512,6 +512,11 @@ function memSort(a, b) {
 }
 function setSort(k) { if ((ui.memSort || "no") === k) ui.memDir = -(ui.memDir || 1); else { ui.memSort = k; ui.memDir = 1; } renderMembersTable(); }
 const membersArr = () => Object.entries(state.members).map(([id, m]) => ({ id, ...m }));
+// 別アカウント：parentId の会員とまとめて管理する（人数・支払い・GAIN・フォームの対象外）
+const isSub = m => !!(m && m.parentId && state.members[m.parentId]);
+const subLabel = m => { const p = state.members[m.parentId]; return p ? `${p.salonNo ? p.salonNo + " " : ""}${p.nick || p.name}の別アカウント` : ""; };
+const subTag = m => isSub(m) ? ` <span class="tag t-gray">${esc(subLabel(m))}</span>` : "";
+const subsOfMember = id => membersArr().filter(x => x.parentId === id && x.id !== id);
 const meetingsOf = id => Object.entries(state.meetings).filter(([, x]) => x.memberId === id).map(([mid, x]) => ({ id: mid, ...x })).sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || (b.date || "").localeCompare(a.date || ""));
 const lastMtg = id => meetingsOf(id).find(x => x.date)?.date || "";
 const hasMtg = id => meetingsOf(id).length > 0;
@@ -541,6 +546,7 @@ function yearSums(m, y) {
   return { paid, due };
 }
 function monthApplies(m, k) {
+  if (isSub(m)) return false; // 別アカウントは支払い対象外
   // 入会月以降で、退会していない月だけ支払い対象にする
   if (m.joinDate && k < ym(m.joinDate)) return false;
   if ((m.status === "left" || m.status === "leaving") && m.leftDate && k > ym(m.leftDate)) return false;
@@ -574,7 +580,7 @@ function pbar(title, actions = "", lead = "") {
 
 /* ---------- ホーム ---------- */
 function renderHome() {
-  const act = membersArr().filter(m => m.status !== "left");
+  const act = membersArr().filter(m => m.status !== "left" && !isSub(m));
   const active = act.filter(m => (m.status || "active") === "active");
   const cares = careItems();
   const iss = issuesArr().filter(x => x.status !== "done").sort(issSort), issOver = iss.filter(x => x.due && daysFrom(x.due) < 0).length;
@@ -692,7 +698,7 @@ function renderMembersTable(list) {
       const c = openCare(m.id).length;
       const pay = !monthApplies(m, k) ? `<span class="tag t-gray">対象外</span>` : isPaid(m.id, k) ? `<span class="tag t-green">済</span>` : `<span class="tag t-red">未</span>`;
       return `<tr class="click ${m.status === "left" ? "left" : ""}" onclick="go('detail','${m.id}')">
-        <td class="meta">${esc(m.salonNo || "")}</td><td><b>${esc(m.name)}</b>${stTag(m.status)}${warnCount(m.id) ? ` <span class="tag t-red">注意${warnCount(m.id)}</span>` : ""}</td>
+        <td class="meta">${esc(m.salonNo || "")}</td><td><b>${esc(m.name)}</b>${stTag(m.status)}${subTag(m)}${warnCount(m.id) ? ` <span class="tag t-red">注意${warnCount(m.id)}</span>` : ""}</td>
         <td>${esc(m.nick || "")}</td><td>${courseTag(m.course)}</td>
         <td>${nextLabel(m)}</td><td class="hide-sp">${lastLabel(m.id)}</td>
         <td>${pay}</td><td>${c ? `<span class="tag t-red">${c}件</span>` : ""}</td></tr>`;
@@ -712,13 +718,16 @@ function renderDetail() {
   <div class="card">
     <div class="dhead">
       <div><div class="big">${esc(m.name)}${stTag(m.status)}</div>
-      <div class="nick">${m.nick ? "サロン名：" + esc(m.nick) : ""}</div></div>
+      <div class="nick">${m.nick ? "サロン名：" + esc(m.nick) : ""}</div>
+      ${isSub(m) ? `<div style="margin-top:6px"><span class="tag t-gray">別アカウント</span> <a href="javascript:void 0" onclick="go('detail','${m.parentId}')">${esc(subLabel(m))}</a>　<span class="meta">人数・支払い・GAIN未入金・回答フォームの対象外です</span></div>` : ""}
+      ${subsOfMember(id).length ? `<div style="margin-top:6px" class="meta">別アカウント：${subsOfMember(id).map(x => `<a href="javascript:void 0" onclick="go('detail','${x.id}')">${esc((x.salonNo ? x.salonNo + " " : "") + (x.nick || x.name))}</a>`).join("、")}</div>` : ""}</div>
       <div style="margin-left:auto;display:flex;gap:8px"><button class="btn" onclick="openMember('${id}')">編集</button><button class="btn gold" onclick="openMeeting('${id}')">＋ ミーティング記録</button></div>
     </div>
     <dl class="kv">
       ${m.salonNo ? `<dt>サロンNo</dt><dd>${esc(m.salonNo)}</dd>` : ""}
       <dt>コース</dt><dd>${courseTag(m.course)}</dd>
       <dt>入会日</dt><dd>${fmtDY(m.joinDate)}</dd>
+      ${isSub(m) ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">対象外</span>　<span class="meta">${esc(subLabel(m).replace(/の別アカウント$/, ""))}でまとめて管理</span></dd>` : `
       ${(() => { const e = entryInfo(m); return `<dt>入会金</dt><dd>${yen(e.fee)}　<span class="tag ${e.st === "done" ? "t-green" : e.st === "part" ? "t-orange" : "t-red"}">${e.st === "done" ? "支払い済み" : e.st === "part" ? "分割で支払い中" : "未払い"}</span>${e.st === "part" ? `　払った額 ${e.paid.toLocaleString()}円・<b class="red">残り ${e.rest.toLocaleString()}円</b>` : ""} <button class="btn sm" onclick="openEntry('${id}')">支払いを記録・確認</button>
         ${m.entryPlan ? `<div class="meta">分割の約束：${esc(m.entryPlan)}</div>` : ""}${e.pays.length ? `<div class="meta">${e.pays.map(x => `${x.date ? fmtD(x.date) : "日付不明"} ${Number(x.amount).toLocaleString()}円`).join("　/　")}</div>` : ""}</dd>`; })()}
       <dt>月額</dt><dd><b>${yen(feeFor(m, curYM()))}</b><span class="meta">（${Number(curYM().slice(5))}月分）</span>${(() => { const h = histOf(m); if (!h.length) return "";
@@ -726,7 +735,7 @@ function renderDetail() {
         if (prev != null && prev !== "") seg.push(`〜${ymLabel(prevYM(first))}：${Number(prev).toLocaleString()}円`);
         h.forEach((x, i) => seg.push(`${ymLabel(x.from)}〜${h[i + 1] ? ymLabel(prevYM(h[i + 1].from)) : ""}：${Number(x.fee).toLocaleString()}円`));
         return `<div class="meta">${seg.join("　→　")}</div>`; })()}</dd>
-      ${(() => { const y = Number(curYM().slice(0, 4)), t = yearSums({ id, ...m }, y); return `<dt>${y}年の支払い</dt><dd>${t.paid.toLocaleString()}円${t.due ? `　<span class="red">未払い ${t.due.toLocaleString()}円</span>` : ""}</dd>`; })()}
+      ${(() => { const y = Number(curYM().slice(0, 4)), t = yearSums({ id, ...m }, y); return `<dt>${y}年の支払い</dt><dd>${t.paid.toLocaleString()}円${t.due ? `　<span class="red">未払い ${t.due.toLocaleString()}円</span>` : ""}</dd>`; })()}`}
       <dt>次回MTG</dt><dd><b>${nextLabel(m, true)}</b></dd>
       ${m.email ? `<dt>メール</dt><dd><a href="mailto:${esc(m.email)}">${esc(m.email)}</a></dd>` : ""}
       ${m.phone ? `<dt>電話番号</dt><dd><a href="tel:${esc(m.phone)}">${esc(m.phone)}</a></dd>` : ""}
@@ -790,7 +799,7 @@ function renderDetail() {
 function renderPay() {
   const y = ui.payYear;
   const months = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`);
-  const list = membersArr().filter(m => m.status !== "left" || months.some(k => monthApplies(m, k)))
+  const list = membersArr().filter(m => !isSub(m) && (m.status !== "left" || months.some(k => monthApplies(m, k))))
     .sort(byNo);
   const k = curYM();
   const unpaidCnt = months.map(mk => list.filter(m => monthApplies(m, mk) && !isPaid(m.id, mk) && mk <= k).length);
@@ -841,9 +850,9 @@ function arrTable(list, memberId) {
 }
 function renderArrears() {
   const all = Object.entries(state.arrears).map(([id, x]) => ({ id, ...x }));
-  const mem = membersArr();
+  const mem = membersArr().filter(m => !isSub(m) || arrOf(m.id).length);
   const total = arrSum(all, "unpaid"), settled = arrSum(all, "settled");
-  const target = mem.filter(m => m.gainCheck !== "exempt"), exempt = mem.length - target.length;
+  const target = mem.filter(m => m.gainCheck !== "exempt" && !isSub(m)), exempt = mem.length - target.length;
   const checked = target.filter(m => m.gainCheck && m.gainCheck !== "unchecked").length;
   let list = mem.map(m => { const l = arrOf(m.id); return { m, l, unpaid: arrSum(l, "unpaid"), settled: arrSum(l, "settled"), open: l.filter(isOpen).length, qty: openQty(l), unk: l.filter(x => isOpen(x) && amtUnknown(x)).length }; });
   const f = ui.arrFilter || "unpaid";
@@ -1060,14 +1069,14 @@ async function phoneHash(p) { const b = await crypto.subtle.digest("SHA-256", ne
 async function ensureLookup() {
   // 電話番号（変換した値）→ 回答URLの対応表。電話番号そのものは保存しない
   const map = {};
-  for (const m of membersArr().filter(m => m.status !== "left" && m.formToken && normPhone(m.phone).length >= 10)) {
+  for (const m of membersArr().filter(m => m.status !== "left" && !isSub(m) && m.formToken && normPhone(m.phone).length >= 10)) {
     const h = await phoneHash(m.phone); (map[h] = map[h] || {})[m.formToken] = state.formTokens[m.formToken]?.label || m.nick || "";
   }
   state.formLookup = map; await save("PUT", "formLookup", map);
 }
 async function ensureTokens() {
   const patchM = {}, patchT = {};
-  membersArr().filter(m => m.status !== "left").forEach(m => {
+  membersArr().filter(m => m.status !== "left" && !isSub(m)).forEach(m => {
     if (m.formToken && state.formTokens[m.formToken]) return;
     const t = m.formToken || newToken();
     state.members[m.id].formToken = t; patchM[`${m.id}/formToken`] = t;
@@ -1077,10 +1086,10 @@ async function ensureTokens() {
 }
 async function openFormLinks() {
   await ensureTokens(); await ensureLookup();
-  const noPhone = membersArr().filter(m => m.status !== "left" && normPhone(m.phone).length < 10).sort(byNo);
+  const noPhone = membersArr().filter(m => m.status !== "left" && !isSub(m) && normPhone(m.phone).length < 10).sort(byNo);
   const common = FORM_URL().replace(/\?t=$/, "");
   let cmsg = ""; try { cmsg = localStorage.getItem("gildFormMsgCommon2") || ""; } catch (e) {}
-  const list = membersArr().filter(m => m.status !== "left").sort(byNo);
+  const list = membersArr().filter(m => m.status !== "left" && !isSub(m)).sort(byNo);
   let msg = ""; try { msg = localStorage.getItem("gildFormMsg2") || ""; } catch (e) {}
   modal(`<h3>回答フォームのURL</h3>
     <div class="card" style="background:#faf9f5;margin-bottom:14px">
@@ -1488,7 +1497,8 @@ const prevYM = k => { const d = new Date(Number(k.slice(0, 4)), Number(k.slice(5
 function openMember(id) {
   const m = id ? state.members[id] : { course: "none", status: "active", joinDate: todayStr() };
   modal(`<h3>${id ? "会員情報の編集" : "会員を追加"}</h3>
-    <div class="f2"><div class="f"><label>サロンナンバー</label><input id="fNo" value="${esc(m.salonNo)}"></div><div></div></div>
+    <div class="f2"><div class="f"><label>サロンナンバー</label><input id="fNo" value="${esc(m.salonNo)}"></div>
+    <div class="f"><label>まとめて管理する会員（別アカウントの場合）</label><select id="fParent"><option value="">なし（この会員を管理する）</option>${membersArr().filter(x => x.id !== id && !x.parentId).sort(byNo).map(x => `<option value="${x.id}" ${m.parentId === x.id ? "selected" : ""}>${esc((x.salonNo ? x.salonNo + " " : "") + x.name + (x.nick ? "（" + x.nick + "）" : ""))}</option>`).join("")}</select></div></div>
     <div class="f2"><div class="f"><label>氏名 *</label><input id="fName" value="${esc(m.name)}"></div>
     <div class="f"><label>ふりがな（並び替え用）</label><input id="fKana" value="${esc(m.kana)}"></div></div>
     <div class="f2"><div class="f"><label>サロン名</label><input id="fNick" value="${esc(m.nick)}"></div>
@@ -1529,7 +1539,7 @@ async function saveMember(id) {
   if (!name) { alert("氏名を入力してください"); return; }
   const num = v => v === "" ? null : Number(v);
   const data = {
-    salonNo: $("fNo").value.trim(), email: $("fEmail").value.trim(), phone: $("fPhone").value.trim(),
+    salonNo: $("fNo").value.trim(), parentId: $("fParent").value, email: $("fEmail").value.trim(), phone: $("fPhone").value.trim(),
     name, kana: $("fKana").value.trim(), nick: $("fNick").value.trim(), course: $("fCourse").value,
     joinDate: $("fJoin").value, status: $("fStatus").value, leftDate: ["left", "leaving"].includes($("fStatus").value) ? $("fLeft").value : "",
     leaveReason: $("fLeaveReason").value.trim(), leaveLog: $("fLeaveLog").value.trim(),
@@ -1541,9 +1551,11 @@ async function saveMember(id) {
     goal: $("fGoal").value.trim(), progress: $("fProgress").value.trim(), progressAt: ($("fProgress").value.trim() !== (state.members[id]?.progress || "")) ? todayStr() : (state.members[id]?.progressAt || "")
   };
   const newId = id || uid();
+  const subChanged = (state.members[newId]?.parentId || "") !== data.parentId;
   state.members[newId] = { ...(state.members[newId] || { createdAt: Date.now() }), ...data };
   closeModal(); render(); toast("保存しました");
   await save(id ? "PATCH" : "PUT", `members/${newId}`, id ? data : state.members[newId]);
+  if (subChanged && Object.keys(state.formLookup || {}).length) { if (!data.parentId) await ensureTokens(); await ensureLookup(); } // 共通URLの電話番号の対応表を更新
 }
 function delMember(id) {
   confirmBox("この会員を削除しますか？ミーティング記録・支払い記録・GAIN未入金の記録も削除されます。（退会の場合は「状態」を退会にするのがおすすめです）", async () => {
@@ -1551,12 +1563,15 @@ function delMember(id) {
     const aids = Object.keys(state.arrears).filter(k => state.arrears[k].memberId === id);
     const lids = Object.keys(state.logs || {}).filter(k => state.logs[k].memberId === id);
     lids.forEach(k => delete state.logs[k]);
+    const tok = state.members[id].formToken;
     delete state.members[id]; delete state.payments[id]; mids.forEach(k => delete state.meetings[k]); aids.forEach(k => delete state.arrears[k]);
     go("members"); toast("削除しました");
     await save("DELETE", `members/${id}`); await save("DELETE", `payments/${id}`);
     for (const k of mids) await save("DELETE", `meetings/${k}`);
     for (const k of aids) await save("DELETE", `arrears/${k}`);
     for (const k of lids) await save("DELETE", `logs/${k}`);
+    if (tok && state.formTokens[tok]) { delete state.formTokens[tok]; await save("DELETE", `formTokens/${tok}`); } // 回答フォームのURLも無効にする
+    if (Object.keys(state.formLookup || {}).length) await ensureLookup(); // 電話番号で開く共通URLの対応表から外す
   });
 }
 
