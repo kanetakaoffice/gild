@@ -597,7 +597,7 @@ function renderHome() {
   const unpaid = act.filter(m => ["active", "leaving", undefined].includes(m.status) && monthApplies(m, k) && !isPaid(m.id, k)).sort(byNo);
   const entryPart = act.filter(m => { if (m.noFee) return false; const e = entryInfo(m); return e.rest > 0 && (e.st === "part" || m.entryPlan); }).sort(byNo);
   const leaving = act.filter(m => m.status === "leaving").sort((a, b) => (a.leftDate || "9999").localeCompare(b.leftDate || "9999") || byNo(a, b));
-  const idle = active.filter(m => !m.nextMtg && (!hasMtg(m.id) || (lastMtg(m.id) && daysFrom(lastMtg(m.id)) <= -CONFIG.idleDays))).sort(byNo);
+  const idle = active.filter(m => !m.noFee && !m.nextMtg && (!hasMtg(m.id) || (lastMtg(m.id) && daysFrom(lastMtg(m.id)) <= -CONFIG.idleDays))).sort(byNo);
   const sched = act.filter(m => m.nextMtg && daysFrom(m.nextMtg) <= 6).sort((a, b) => (a.nextMtg + (a.nextMtgTime || "99")).localeCompare(b.nextMtg + (b.nextMtgTime || "99")) || byNo(a, b));
   const overdue = sched.filter(m => daysFrom(m.nextMtg) < 0), week = sched.filter(m => daysFrom(m.nextMtg) >= 0);
   const later = act.filter(m => m.nextMtg && daysFrom(m.nextMtg) > 6).length;
@@ -623,7 +623,8 @@ function renderHome() {
   const days = {}; week.forEach(m => (days[m.nextMtg] = days[m.nextMtg] || []).push(m));
   $("v-home").innerHTML = pbar("ホーム") + `
   <div class="hstats">
-    ${stat("在籍会員", active.length, "人", [leaving.length ? `<span style="color:#a8661c">退会予定 ${leaving.length}人</span>` : "", act.length - active.length - leaving.length ? `休会 ${act.length - active.length - leaving.length}人` : ""].filter(Boolean).join("・") || "　", "go('members')")}
+    ${(() => { const staff = act.filter(m => m.noFee), mem = act.filter(m => !m.noFee), a = mem.filter(m => (m.status || "active") === "active").length, lv = mem.filter(m => m.status === "leaving").length, ps = mem.length - a - lv;
+      return stat("在籍会員", a, "人", [lv ? `<span style="color:#a8661c">退会予定 ${lv}人</span>` : "", ps ? `休会 ${ps}人` : "", staff.length ? `運営側 ${staff.length}人` : ""].filter(Boolean).join("・") || "　", "go('members')"); })()}
     ${stat("今週のミーティング", week.length, "件", overdue.length ? `<span class="red">予定日を過ぎた ${overdue.length}件</span>` : later ? `それ以降の予定 ${later}件` : "　", "document.getElementById('hSched').scrollIntoView({behavior:'smooth'})")}
     ${stat("運営の課題・やること", todo.length, "件", issOver ? `<span class="red">期限切れ ${issOver}件</span>` : "運営課題の画面へ →", "go('issues')", issOver ? "red" : "")}
     ${stat(`${Number(k.slice(5))}月の月額 未払い`, unpaid.length, "人", "支払い画面へ →", "go('pay')", unpaid.length ? "red" : "")}
@@ -934,18 +935,18 @@ function renderArrears() {
   const all = Object.entries(state.arrears).map(([id, x]) => ({ id, ...x }));
   const mem = membersArr().filter(m => !isSub(m) || arrOf(m.id).length);
   const total = arrSum(all, "unpaid"), settled = arrSum(all, "settled");
-  const target = mem.filter(m => m.gainCheck !== "exempt" && !isSub(m)), exempt = mem.length - target.length;
-  const checked = target.filter(m => m.gainCheck && m.gainCheck !== "unchecked").length;
+  const target = mem.filter(m => gcOf(m) !== "exempt" && !isSub(m)), exempt = mem.length - target.length;
+  const checked = target.filter(m => gcOf(m) !== "unchecked").length;
   let list = mem.map(m => { const l = arrOf(m.id); return { m, l, unpaid: arrSum(l, "unpaid"), settled: arrSum(l, "settled"), open: l.filter(isOpen).length, qty: openQty(l), unk: l.filter(x => isOpen(x) && amtUnknown(x)).length }; });
   const f = ui.arrFilter || "unpaid";
   if (f === "settled") list = list.filter(r => r.l.length && r.open === 0);
-  if (f === "unchecked") list = list.filter(r => !r.m.gainCheck || r.m.gainCheck === "unchecked");
+  if (f === "unchecked") list = list.filter(r => gcOf(r.m) === "unchecked");
   if (f === "checking") list = list.filter(r => lastAnswer(r.m.id) === "checking");
   if (f === "none") list = list.filter(r => r.m.gainCheck === "none");
   if (f === "noform") list = list.filter(r => noForm(r.m));
   if (f === "waiting") list = list.filter(r => waiting(r.m));
   if (f === "hascheck") list = list.filter(r => r.m.gainCheck === "has");
-  if (f === "exempt") list = list.filter(r => r.m.gainCheck === "exempt");
+  if (f === "exempt") list = list.filter(r => gcOf(r.m) === "exempt");
   if (f === "unpaid") list = list.filter(r => r.open > 0);
   if (f === "fill") list = list.filter(r => r.l.some(needFill)).map(r => ({ ...r, l: r.l.filter(needFill) }));
   if (f === "needev") list = list.filter(r => r.l.some(needEv)).map(r => ({ ...r, l: r.l.filter(needEv) }));
@@ -966,7 +967,7 @@ function renderArrears() {
         ${noAmt ? `<a href="javascript:void 0" class="${f === "noev" ? "on" : ""}" onclick="event.stopPropagation();arrGo('noev')">うち証拠なし <b>${noAmt.toLocaleString()}円</b></a>` : ""}</div></div>
     <div class="card stat sclick ${f === "settled" ? "son" : ""}" onclick="arrGo('settled')"><div class="hint">精算済み 合計 <span class="sgo">一覧へ →</span></div><div class="num">${settled.toLocaleString()}<small>円</small></div>${(() => { const n = mem.filter(m => { const l = arrOf(m.id); return l.length && !l.some(isOpen); }).length; return n ? `<div class="meta">精算が終わった会員 ${n}人</div>` : ""; })()}</div>
     <div class="card stat"><div class="hint">会員への聞き取り</div><div class="num">${checked}<small> / ${target.length}人 確認済み</small></div>
-      <div class="sbreak">${(() => { const c = k => target.filter(m => (m.gainCheck || "unchecked") === k).length;
+      <div class="sbreak">${(() => { const c = k => target.filter(m => gcOf(m) === k).length;
         return [["hascheck", "未入金あり", c("has"), "red"], ["none", "未入金なし", c("none"), ""], ["unchecked", "未確認", c("unchecked"), "orange"], ["waiting", "返事待ち（未回答・確認中）", mem.filter(waiting).length, "orange"], ["exempt", "対象外", exempt, "gray"]]
           .map(([k, label, n, col]) => `<a href="javascript:void 0" class="${f === k ? "on" : ""} ${col}" onclick="arrGo('${k}')">${label} <b>${n}人</b></a>`).join(""); })()}</div></div>
   </div>
@@ -979,7 +980,7 @@ function renderArrears() {
       <div class="arrhead" onclick="toggleArr('${r.m.id}')">
         <span class="chev">▶</span>
         <div class="grow"><span class="meta">${esc(r.m.salonNo || "")}</span> <b>${esc(r.m.name)}</b>${r.m.nick ? ` <span class="meta">（${esc(r.m.nick)}）</span>` : ""}
-          <span class="tag ${r.m.gainCheck === "has" ? "t-red" : r.m.gainCheck === "none" ? "t-green" : "t-gray"}">聞き取り：${CHECK[r.m.gainCheck || "unchecked"]}</span>${noForm(r.m) ? ` <span class="tag t-orange">未回答</span>` : waiting(r.m) ? ` <span class="tag t-orange">確認中</span>` : ""}
+          <span class="tag ${gcOf(r.m) === "has" ? "t-red" : gcOf(r.m) === "none" ? "t-green" : "t-gray"}">聞き取り：${r.m.noFee ? "対象外（運営側）" : CHECK[gcOf(r.m)]}</span>${noForm(r.m) ? ` <span class="tag t-orange">未回答</span>` : waiting(r.m) ? ` <span class="tag t-orange">確認中</span>` : ""}
           ${r.l.some(needFill) ? `<span class="tag t-orange">あとで埋める ${r.l.filter(needFill).length}</span>` : ""}</div>
         <div style="text-align:right;white-space:nowrap"><b class="red" style="font-size:16px">${r.unpaid.toLocaleString()}円</b><div class="meta">${r.open ? `${r.open}件・${r.qty}個${r.unk ? `（金額未確定${r.unk}件）` : ""}` : r.l.length ? "精算済み" : "記録なし"}${r.settled ? `　精算済み ${r.settled.toLocaleString()}円` : ""}</div></div>
       </div>
@@ -993,8 +994,9 @@ function renderArrears() {
       </div>
     </div>`).join("") : `<div class="card empty">該当する会員はいません</div>`}`;
 }
-const noForm = m => m.status !== "left" && !isSub(m) && !["exempt", "none"].includes(m.gainCheck) && !subsOf(m.id).length; // 回答フォームから一度も回答していない会員（手入力で「未入金なし」にした人は除く）
-const waiting = m => noForm(m) || (m.status !== "left" && !isSub(m) && m.gainCheck !== "exempt" && lastAnswer(m.id) === "checking"); // 会員からの返事を待っている（未回答・確認中）
+const gcOf = m => m.noFee ? "exempt" : (m.gainCheck || "unchecked"); // 運営側の人は聞き取りの対象外として数える
+const noForm = m => m.status !== "left" && !isSub(m) && !["exempt", "none"].includes(gcOf(m)) && !subsOf(m.id).length; // 回答フォームから一度も回答していない会員（手入力で「未入金なし」にした人は除く）
+const waiting = m => noForm(m) || (m.status !== "left" && !isSub(m) && gcOf(m) !== "exempt" && lastAnswer(m.id) === "checking"); // 会員からの返事を待っている（未回答・確認中）
 function arrGo(f) { ui.arrFilter = f; renderArrears(); document.querySelector("#v-arrears .toolbar")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
 function toggleArr(id) {
   ui.arrOpen = { ...(ui.arrOpen || {}), [id]: !ui.arrOpen?.[id] };
