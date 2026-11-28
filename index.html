@@ -112,6 +112,7 @@ h3{font-size:15px;margin:0 0 8px}
 .sbreak a{color:inherit;text-decoration:none;padding:3px 8px;border-radius:6px;display:flex;justify-content:space-between}
 .sbreak a:hover,.sbreak a.on{background:var(--gold-soft)}.sbreak a.red b{color:var(--red)}.sbreak a.orange b{color:#a8661c}.sbreak a.gray{color:#888}
 @media print{.sgo,.sbreak{display:none}}
+.gcards{grid-template-columns:3fr 2fr}@media (max-width:760px){.gcards{grid-template-columns:1fr}}
 .iss-plan{font-size:13px;white-space:pre-wrap;margin-top:3px;color:#444}
 .chip.on{background:var(--dark);color:#fff;border-color:var(--dark)}
 
@@ -708,6 +709,68 @@ function renderMembersTable(list) {
 }
 
 /* ---------- 会員詳細 ---------- */
+// 目標・今の状況：更新のたびに goalLog に履歴を残す（最新の内容は m.goal / m.progress にも入れる）
+const goalLogOf = m => { const l = Object.entries(m.goalLog || {}).map(([gid, g]) => ({ gid, ...g })).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.at || 0) - (a.at || 0));
+  if (!l.length && (m.goal || m.progress)) l.push({ gid: "", date: m.progressAt || "", goal: m.goal || "", progress: m.progress || "", legacy: true }); return l; };
+function goalCard(id) {
+  const m = state.members[id], l = goalLogOf(m), cur = l[0], old = l.slice(1);
+  return `<div class="grid2 gcards">
+    <div class="card"><div class="dhead" style="margin-bottom:6px"><h3 style="margin:0">目標・今の状況</h3><button class="btn sm gold" style="margin-left:auto" onclick="openGoal('${id}')">＋ 更新</button></div>
+      ${cur ? `<div class="meta">${cur.date ? fmtDY(cur.date) + " 時点" : "日付不明"}${cur.by && OWNERS[OWNER_EMAIL[cur.by]] ? "　" + esc(OWNERS[OWNER_EMAIL[cur.by]]) : ""}</div>
+        ${cur.goal ? `<div style="margin-top:4px"><span class="meta">目標</span>　<b>${esc(cur.goal)}</b></div>` : ""}
+        ${cur.progress ? `<div style="margin-top:4px;white-space:pre-wrap"><span class="meta">今の状況</span>　${esc(cur.progress)}</div>` : ""}
+        ${old.length ? `<details class="subd" style="margin-top:8px"><summary>これまでの履歴（${old.length}件）</summary>${old.map(g => `<div class="iss-note"><span class="meta">${g.date ? fmtDY(g.date) : "日付不明"}</span>${g.gid ? ` <button class="btn sm" style="padding:0 6px;font-size:11px;float:right" onclick="delGoal('${id}','${g.gid}')">削除</button>` : ""}${g.goal ? `<div><span class="meta">目標</span>　${esc(g.goal)}</div>` : ""}${g.progress ? `<div style="white-space:pre-wrap"><span class="meta">状況</span>　${esc(g.progress)}</div>` : ""}</div>`).join("")}</details>` : ""}`
+      : `<div class="empty" style="padding:8px 0">まだ記録はありません</div>`}</div>
+    <div class="card"><div class="dhead" style="margin-bottom:6px"><h3 style="margin:0">メモ（会員の背景など）</h3><button class="btn sm" style="margin-left:auto" onclick="openMemo('${id}')">編集</button></div>
+      ${m.memo ? `<div style="white-space:pre-wrap;font-size:14px">${esc(m.memo)}</div>` : `<div class="empty" style="padding:8px 0">まだありません</div>`}</div>
+  </div>`;
+}
+function goalFields(m, pre = "g") {
+  const cur = goalLogOf(m)[0] || {};
+  return `<div class="f"><label>目標（例：月利10万円、店舗せどりで月30万円仕入れ）</label><input id="${pre}Goal" value="${esc(cur.goal || "")}"></div>
+    <div class="f"><label>今の状況（実績など）</label><textarea id="${pre}Progress" style="min-height:70px" placeholder="例：11月の利益 5万円。電脳の仕入れに慣れてきた"></textarea></div>`;
+}
+function openGoal(id) {
+  const m = state.members[id];
+  modal(`<h3>目標・今の状況を更新 — ${esc(m.name)}</h3>
+    <div class="f"><label>日付</label><input id="gDate" type="date" value="${todayStr()}"></div>
+    ${goalFields(m)}
+    <p class="hint">保存すると、前の内容は「これまでの履歴」に残ります。目標が変わっていなければ、そのままで大丈夫です。</p>
+    <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveGoal('${id}')">保存</button></div>`);
+}
+async function addGoalLog(id, date, goal, progress) {
+  const m = state.members[id], gid = uid(), g = { date, goal, progress, at: Date.now(), by: auth?.email || "demo" };
+  const legacy = goalLogOf(m).find(x => x.legacy), patch = {};
+  if (legacy) { const lid = uid(); patch[`goalLog/${lid}`] = { date: legacy.date, goal: legacy.goal, progress: legacy.progress, at: 0 }; } // 以前の内容も履歴に残す
+  patch[`goalLog/${gid}`] = g;
+  m.goalLog = { ...(m.goalLog || {}) }; Object.entries(patch).forEach(([k, v]) => m.goalLog[k.slice(8)] = v);
+  const latest = goalLogOf(m)[0]; Object.assign(m, { goal: latest.goal, progress: latest.progress, progressAt: latest.date });
+  patch.goal = latest.goal; patch.progress = latest.progress; patch.progressAt = latest.date;
+  await save("PATCH", `members/${id}`, patch);
+}
+async function saveGoal(id) {
+  const goal = $("gGoal").value.trim(), progress = $("gProgress").value.trim();
+  if (!goal && !progress) { alert("目標か今の状況を入力してください"); return; }
+  const p = addGoalLog(id, $("gDate").value, goal, progress); closeModal(); render(); toast("保存しました"); await p;
+}
+function delGoal(id, gid) {
+  confirmBox("この履歴を削除しますか？", async () => {
+    const m = state.members[id]; delete m.goalLog[gid];
+    const latest = goalLogOf(m)[0] || {}; Object.assign(m, { goal: latest.goal || "", progress: latest.progress || "", progressAt: latest.date || "" });
+    render(); toast("削除しました");
+    await save("DELETE", `members/${id}/goalLog/${gid}`); await save("PATCH", `members/${id}`, { goal: m.goal, progress: m.progress, progressAt: m.progressAt });
+  });
+}
+function openMemo(id) {
+  const m = state.members[id];
+  modal(`<h3>メモ（会員の背景など） — ${esc(m.name)}</h3>
+    <div class="f"><textarea id="memoText" style="min-height:160px" placeholder="例：〇〇さんの紹介で入会。本業は〇〇">${esc(m.memo)}</textarea></div>
+    <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveMemo('${id}')">保存</button></div>`);
+}
+async function saveMemo(id) {
+  const memo = $("memoText").value.trim(); state.members[id].memo = memo; closeModal(); render(); toast("保存しました");
+  await save("PATCH", `members/${id}`, { memo });
+}
 function renderDetail() {
   const m = state.members[ui.detailId]; if (!m) { go("members"); return; }
   const id = ui.detailId, mt = meetingsOf(id);
@@ -744,9 +807,6 @@ function renderDetail() {
       ${(() => { const rb = referredBy(id); if (!rb.length) return ""; const lv = rb.filter(x => x.status === "leaving").length, lf = rb.filter(x => x.status === "left").length;
         return `<dt>紹介した会員</dt><dd>${rb.length}人${lv || lf ? `<span class="meta">（${[lv ? "退会予定 " + lv + "人" : "", lf ? "退会 " + lf + "人" : ""].filter(Boolean).join("・")}）</span>` : ""}<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${rb.map(x => `<span class="tag ${x.status === "left" ? "t-gray" : x.status === "leaving" ? "t-orange" : "t-green"}" style="cursor:pointer" onclick="go('detail','${x.id}')">${x.salonNo ? esc(x.salonNo) + " " : ""}${esc(x.name)}${x.status && x.status !== "active" ? "・" + STATUS[x.status] : ""}</span>`).join("")}</div></dd>`; })()}
       <dt>契約書</dt><dd><span class="tag ${m.contractStatus === "signed" ? "t-green" : m.contractStatus === "sent" ? "t-orange" : "t-gray"}">${CONTRACT[m.contractStatus || "none"]}</span>${m.contractDate ? "　" + fmtDY(m.contractDate) : ""}</dd>
-      ${m.goal ? `<dt>目標</dt><dd><b>${esc(m.goal)}</b></dd>` : ""}
-      ${m.progress ? `<dt>今の状況</dt><dd style="white-space:pre-wrap">${esc(m.progress)}${m.progressAt ? `<span class="meta">　（${fmtD(m.progressAt)}更新）</span>` : ""}</dd>` : ""}
-      ${m.memo ? `<dt>メモ</dt><dd style="white-space:pre-wrap">${esc(m.memo)}</dd>` : ""}
     </dl>
     <div class="lbl hint" style="margin-top:12px">月額の支払い（直近6か月・「未」をタップで支払い済み、「済」をタップで金額の修正）</div>
     <div class="strip">${months.map(k => {
@@ -754,6 +814,7 @@ function renderDetail() {
       return `<div class="m"><button class="pc ${na ? "na" : p ? "paid" : "unpaid"}" ${na ? "disabled" : `onclick="togglePay('${id}','${k}')"`}>${na ? "−" : p ? "済" : "未"}</button><div>${Number(k.slice(5))}月</div>${!na && (p || feeFor(m, k) != null) ? `<div class="pfee">${((p ? paidAmt({ id, ...m }, k) : feeFor(m, k)) / 10000)}万</div>` : ""}</div>`;
     }).join("")}</div>
   </div>
+  ${goalCard(id)}
   ${["leaving", "left"].includes(m.status) ? `<div class="card" id="d-leave" style="border-color:#f0d9b5;scroll-margin-top:80px">
     <div class="dhead"><h3 style="margin:0">退会手続き <span class="tag t-orange">${leaveDone(m)} / ${Object.keys(LEAVE_CHECKS).length} 完了</span></h3>
       ${m.status === "leaving" ? `<button class="btn sm" style="margin-left:auto" onclick="finishLeave('${id}')">退会にする</button>` : ""}</div>
@@ -1525,9 +1586,7 @@ function openMember(id) {
       <input id="fRef" style="margin-top:6px" placeholder="紹介者の名前" value="${esc(!m.referrerId ? m.referrer : "")}"></div></div>
     <div class="f2"><div class="f"><label>契約書</label><select id="fContract">${Object.entries(CONTRACT).map(([k, v]) => `<option value="${k}" ${(m.contractStatus || "none") === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
     <div class="f"><label>締結日（送付日）</label><input id="fContractDate" type="date" value="${esc(m.contractDate)}"></div></div>
-    <div class="f"><label>目標（例：月利10万円、店舗せどりで月30万円仕入れ）</label><input id="fGoal" value="${esc(m.goal)}"></div>
-    <div class="f"><label>今の状況（実績など）</label><textarea id="fProgress" style="min-height:60px">${esc(m.progress)}</textarea></div>
-    <div class="f"><label>メモ（会員の背景など）</label><textarea id="fMemo">${esc(m.memo)}</textarea></div>
+    <div class="hint" style="margin:-4px 0 10px">目標・今の状況・メモは、会員ページの「目標・今の状況」「メモ」の欄から書き足します。</div>
     <div class="mact">${id ? `<button class="btn danger" style="margin-right:auto" onclick="delMember('${id}')">削除</button>` : ""}<button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveMember(${id ? `'${id}'` : ""})">保存</button></div>`);
   const refSync = () => $("fRef").classList.toggle("hidden", $("fRefSel").value !== "__other");
   $("fRefSel").onchange = refSync; refSync();
@@ -1545,10 +1604,9 @@ async function saveMember(id) {
     leaveReason: $("fLeaveReason").value.trim(), leaveLog: $("fLeaveLog").value.trim(),
     entryFee: num($("fEntry").value), fee: num($("fFee").value), entryPaid: $("fEntryPaid").checked,
     feeHistory: (() => { const o = {}; document.querySelectorAll(".fhrow").forEach(r => { const f = r.querySelector(".fhFrom").value, v = r.querySelector(".fhFee").value; if (f && v !== "") o[f] = { from: f, fee: Number(v) }; }); return Object.keys(o).length ? o : null; })(),
-    nextMtg: $("fNext").value, nextMtgTime: $("fNext").value ? $("fNextTime").value : "", contact: $("fContact").value.trim(), memo: $("fMemo").value.trim(), updatedAt: Date.now(),
+    nextMtg: $("fNext").value, nextMtgTime: $("fNext").value ? $("fNextTime").value : "", contact: $("fContact").value.trim(), updatedAt: Date.now(),
     referrerId: ["", "__other"].includes($("fRefSel").value) ? "" : $("fRefSel").value,
     referrer: $("fRefSel").value === "__other" ? $("fRef").value.trim() : "", contractStatus: $("fContract").value, contractDate: $("fContractDate").value,
-    goal: $("fGoal").value.trim(), progress: $("fProgress").value.trim(), progressAt: ($("fProgress").value.trim() !== (state.members[id]?.progress || "")) ? todayStr() : (state.members[id]?.progressAt || "")
   };
   const newId = id || uid();
   const subChanged = (state.members[newId]?.parentId || "") !== data.parentId;
@@ -1584,6 +1642,7 @@ function openMeeting(memberId, mid) {
     <div class="f"><label>議事録（そのまま貼り付けOK）</label><textarea id="mNotes" style="min-height:140px">${esc(x.notes)}</textarea></div>
     <div class="f"><label>運営側でやること（対応済みにするまでホームに表示されます）</label><textarea id="mCare">${esc(x.care)}</textarea></div>
     <div class="f"><label>会員の宿題（次回のミーティングで確認すること）</label><textarea id="mNext" style="min-height:60px">${esc(x.next)}</textarea></div>
+    ${mid ? "" : `<details class="subd" style="margin:-4px 0 12px"><summary><b>目標・今の状況も更新する</b>（入力すると、会員ページの履歴に残ります）</summary><div style="margin-top:8px">${goalFields(m, "mg")}</div></details>`}
     <div class="f"><label>次回ミーティング日（会員情報の「次回MTG」も更新されます）</label><div class="f2" style="margin:0"><input id="mNextDate" type="date"><input id="mNextTime" type="time"></div><div class="hint">現在の次回MTG：${fmtDY(m.nextMtg)}　空欄なら変更しません（今日のMTGが次回予定日だった場合は自動で消えます）</div></div>
     <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveMeeting('${memberId}'${mid ? `,'${mid}'` : ""})">保存</button></div>`);
 }
@@ -1599,9 +1658,13 @@ async function saveMeeting(memberId, mid) {
   if (nd) patch = { nextMtg: nd, nextMtgTime: $("mNextTime").value };
   else if (!mid && date && m.nextMtg && m.nextMtg <= date) patch = { nextMtg: "", nextMtgTime: "" };
   if (patch) Object.assign(m, patch);
+  const mgP = $("mgProgress")?.value.trim() || "", mgG = $("mgGoal")?.value.trim() || "", cur = goalLogOf(m)[0] || {};
+  const goalUpd = !mid && (mgP || (mgG && mgG !== (cur.goal || "")));
+  const gp = goalUpd ? addGoalLog(memberId, date || todayStr(), mgG, mgP) : null;
   closeModal(); render(); toast("保存しました");
   await save(mid ? "PATCH" : "PUT", `meetings/${newId}`, mid ? data : state.meetings[newId]);
   if (patch) await save("PATCH", `members/${memberId}`, patch);
+  if (gp) await gp;
 }
 
 /* ---------- MTG予定・実施状況のまとめて登録 ---------- */
