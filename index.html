@@ -115,6 +115,7 @@ h3{font-size:15px;margin:0 0 8px}
 .gcards{grid-template-columns:3fr 2fr}@media (max-width:760px){.gcards{grid-template-columns:1fr}}
 .logrow{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}.logch{margin:4px 0 0;padding-left:18px}.logch li{margin:2px 0;word-break:break-all}.logch s{color:#999}
 .pblist{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:0 8px}.pbRow{display:flex!important;align-items:center;gap:8px}
+.tbl tr.staffrow td{background:#f4f2ee}.tag.t-dark{background:#2b2926;color:#fff}
 .iss-plan{font-size:13px;white-space:pre-wrap;margin-top:3px;color:#444}
 .chip.on{background:var(--dark);color:#fff;border-color:var(--dark)}
 
@@ -711,6 +712,9 @@ function renderMembersTable(list) {
     ${list.map(m => {
       const c = openCare(m.id).length;
       const pay = !monthApplies(m, k) ? `<span class="tag t-gray">対象外</span>` : isPaid(m.id, k) ? `<span class="tag t-green">済</span>` : `<span class="tag t-red">未</span>`;
+      if (m.noFee) return `<tr class="click staffrow" onclick="go('detail','${m.id}')">
+        <td class="meta">${esc(m.salonNo || "")}</td><td><b>${esc(m.name)}</b> <span class="tag t-dark">運営</span>${m.status === "leaving" ? stTag(m.status) : ""}</td>
+        <td>${esc(m.nick || "")}</td><td colspan="5" class="meta">運営側の人（コース・ミーティング・支払いの対象外）</td></tr>`;
       return `<tr class="click ${m.status === "left" ? "left" : ""}" onclick="go('detail','${m.id}')">
         <td class="meta">${esc(m.salonNo || "")}</td><td><b>${esc(m.name)}</b>${stTag(m.status)}${subTag(m)}${payPartner(m) ? ` <span class="tag t-gray">${esc(payPartner(m).nick || payPartner(m).name)}とまとめて支払い</span>` : ""}${warnCount(m.id) ? ` <span class="tag t-red">注意${warnCount(m.id)}</span>` : ""}</td>
         <td>${esc(m.nick || "")}</td><td>${courseTag(m.course)}</td>
