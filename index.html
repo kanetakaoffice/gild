@@ -838,6 +838,7 @@ function renderDetail() {
     <dl class="kv">
       ${m.salonNo ? `<dt>サロンNo</dt><dd>${esc(m.salonNo)}</dd>` : ""}
       <dt>コース</dt><dd>${courseTag(m.course)}</dd>
+      ${m.noFee ? "" : `<dt>MTGの担当</dt><dd>${m.host && OWNERS[m.host] ? esc(OWNERS[m.host]) : `<span class="meta">未定</span>`}</dd>`}
       <dt>入会日</dt><dd>${fmtDY(m.joinDate)}</dd>
       ${payPartner(m) && !isSub(m) && !m.noFee ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">まとめて支払い</span>　<a href="javascript:void 0" onclick="go('detail','${m.payWith}')">${esc((payPartner(m).salonNo ? payPartner(m).salonNo + " " : "") + (payPartner(m).nick || payPartner(m).name))}</a><span class="meta">とまとめて支払い（支払いは相手の会員ページで管理）</span></dd>` : m.noFee && !isSub(m) ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">対象外</span>　<span class="meta">運営側の人のため、支払いの対象外</span></dd>` : isSub(m) ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">対象外</span>　<span class="meta">${esc(subLabel(m).replace(/の別アカウント$/, ""))}でまとめて管理</span></dd>` : `
       ${(() => { const e = entryInfo(m); return `<dt>入会金</dt><dd>${yen(e.fee)}　<span class="tag ${e.st === "done" ? "t-green" : e.st === "part" ? "t-orange" : e.st === "free" ? "t-gray" : "t-red"}">${e.st === "done" ? "支払い済み" : e.st === "part" ? "分割で支払い中" : e.st === "free" ? "入会金なし" : "未払い"}</span>${e.st === "part" ? `　払った額 ${e.paid.toLocaleString()}円・<b class="red">残り ${e.rest.toLocaleString()}円</b>` : ""} <button class="btn sm" onclick="openEntry('${id}')">支払いを記録・確認</button>
@@ -1963,7 +1964,7 @@ function mtgTargets(mk) { // 予約できる会員（URLの鍵）
 }
 async function syncMtgAllow(mk) {
   await ensureTokens(); if (!Object.keys(state.formLookup || {}).length) await ensureLookup();
-  const allow = {}; mtgTargets(mk).forEach(m => allow[m.formToken] = true);
+  const allow = {}; mtgTargets(mk).forEach(m => allow[m.formToken] = m.host || true); // 担当がいる人は担当の枠だけ選べる
   state.mtgAllow[mk] = allow; await save("PUT", `mtgAllow/${mk}`, allow);
 }
 async function syncMtgToMembers() { // 予約された枠を、会員の「次回MTG」に反映する
@@ -1989,10 +1990,10 @@ function renderMtg() {
   const done = tg.filter(m => picks[m.formToken] && picks[m.formToken] !== "none"), none = tg.filter(m => picks[m.formToken] === "none"), not = tg.filter(m => !picks[m.formToken]);
   const free = slots.filter(s => !o.book?.[s.sid] && s.start.slice(0, 10) >= todayStr());
   const byDate = {}; slots.forEach(s => (byDate[s.start.slice(0, 10)] = byDate[s.start.slice(0, 10)] || []).push(s));
-  const memOpts = tg.filter(m => !picks[m.formToken] || picks[m.formToken] === "none").map(m => `<option value="${m.id}">${esc((m.salonNo ? m.salonNo + " " : "") + (m.nick || m.name))}</option>`).join("");
+  const memOpts = tg.filter(m => !picks[m.formToken] || picks[m.formToken] === "none").map(m => `<option value="${m.id}">${esc((m.salonNo ? m.salonNo + " " : "") + (m.nick || m.name))}${m.host && OWNERS[m.host] ? "（" + OWNERS[m.host].replace("代表", "") + "）" : ""}</option>`).join("");
   const hostSel = s => `<select class="mhost" onchange="setSlotHost('${mk}','${s.sid}',this.value)"><option value="">担当未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}" ${s.host === k ? "selected" : ""}>${v}</option>`).join("")}</select>`;
   const [y, mo] = mk.split("-");
-  $("v-mtg").innerHTML = pbar("MTG予約", `<select onchange="ui.mtgMonth=this.value;renderMtg()" style="width:auto;background:#fff;color:#1d1d1b;border-radius:8px;padding:6px 10px">${months.map(x => `<option value="${x}" ${x === mk ? "selected" : ""}>${Number(x.slice(0, 4))}年${Number(x.slice(5))}月</option>`).join("")}</select><button class="btn gold" onclick="openMtgLinks('${mk}')">送るURL・案内文</button>`) + `
+  $("v-mtg").innerHTML = pbar("MTG予約", `<button class="btn" onclick="openHostBulk()">担当をまとめて設定</button><select onchange="ui.mtgMonth=this.value;renderMtg()" style="width:auto;background:#fff;color:#1d1d1b;border-radius:8px;padding:6px 10px">${months.map(x => `<option value="${x}" ${x === mk ? "selected" : ""}>${Number(x.slice(0, 4))}年${Number(x.slice(5))}月</option>`).join("")}</select><button class="btn gold" onclick="openMtgLinks('${mk}')">送るURL・案内文</button>`) + `
   <p class="hint" style="margin:0 0 12px">運営がミーティングできる枠を入れて、会員に共通のURLを送ると、会員が空いている枠から1つ選びます（1枠1人・1時間）。予約された日時は、その会員の「次回MTG」に自動で入ります。</p>
   <div class="grid3" style="margin-bottom:14px">
     <div class="card stat sclick" onclick="ui.mtgTab='not';renderMtg()"><div class="hint">予約済み</div><div class="num">${done.length}<small> / ${tg.length}人</small></div>${not.length ? `<div class="meta red">未回答 ${not.length}人</div>` : ""}${none.length ? `<div class="meta" style="color:#a8661c">都合が合わない ${none.length}人</div>` : ""}</div>
@@ -2004,7 +2005,7 @@ function renderMtg() {
   <div class="mtggrid">
     <div>
       <div class="card"><div class="dhead" style="margin-bottom:6px"><h3 style="margin:0">いつもの枠</h3><button class="btn sm" style="margin-left:auto" onclick="openPattern()">編集</button></div>
-        ${state.mtgPattern.length ? `<div class="meta" style="margin-bottom:8px">${[...state.mtgPattern].sort((a, b) => ((a.dow + 6) % 7) - ((b.dow + 6) % 7) || a.time.localeCompare(b.time)).map(p => `${WDN[p.dow]}曜 ${p.time}${p.host && OWNERS[p.host] ? "（" + OWNERS[p.host] + "）" : ""}`).join("　")}</div>
+        ${state.mtgPattern.length ? `<div class="meta" style="margin-bottom:8px">${[...state.mtgPattern].sort((a, b) => ((a.dow + 6) % 7) - ((b.dow + 6) % 7)).map(p => `${WDN[p.dow]}曜 ${(p.times || p.time || "").replaceAll(" ", "・")}${p.host && OWNERS[p.host] ? "（" + OWNERS[p.host] + "）" : ""}`).join("　／　")}</div>
           <div class="f2" style="align-items:end"><div class="f" style="margin:0"><label>作らない日（日にちを空白で区切る。例：29 30 31）</label><input id="ptSkip" placeholder="なければ空欄" value="${esc(ui.ptSkip || "")}" oninput="ui.ptSkip=this.value"></div><button class="btn gold" onclick="applyPattern('${mk}')">いつもの枠で${Number(mo)}月の枠を作る</button></div>`
         : `<p class="hint" style="margin:0">毎月同じ曜日・時刻・担当の枠を登録しておくと、ボタン1つでその月の枠をまとめて作れます。「編集」から登録してください。</p>`}</div>
       <div class="card"><h3>枠を1つずつ追加（${Number(mo)}月）</h3>
@@ -2019,9 +2020,9 @@ function renderMtg() {
     </div>
     <div>
       <div class="card"><div class="dhead" style="margin-bottom:6px"><h3 style="margin:0">未回答<span class="cnt">${not.length}</span></h3>${not.length ? `<button class="btn sm" style="margin-left:auto" onclick="copyText(mtgNotText('${mk}'),this)">名前をコピー</button>` : ""}</div>
-        ${not.length ? not.map(m => `<div class="row" style="padding:5px 0"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${m.id}')">${esc(svName(m))}</a></div></div>`).join("") : `<div class="empty" style="padding:6px 0">全員が回答しました</div>`}</div>
+        ${not.length ? not.map(m => `<div class="row" style="padding:5px 0"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${m.id}')">${esc(svName(m))}</a></div><span class="meta">${m.host && OWNERS[m.host] ? OWNERS[m.host] : "担当未定"}</span></div>`).join("") : `<div class="empty" style="padding:6px 0">全員が回答しました</div>`}</div>
       <div class="card"><h3>都合が合わない<span class="cnt">${none.length}</span></h3><p class="hint" style="margin:0 0 6px">個別に日程を調整してください。決まったら、左の枠に会員を入れると予約になります。</p>
-        ${none.length ? none.map(m => `<div class="row" style="padding:5px 0;align-items:flex-start"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${m.id}')">${esc(svName(m))}</a>${o.note?.[m.formToken]?.text ? `<div class="meta" style="white-space:pre-wrap">${esc(o.note[m.formToken].text)}</div>` : ""}</div></div>`).join("") : `<div class="empty" style="padding:6px 0">なし</div>`}</div>
+        ${none.length ? none.map(m => `<div class="row" style="padding:5px 0;align-items:flex-start"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${m.id}')">${esc(svName(m))}</a> <span class="meta">${m.host && OWNERS[m.host] ? "（" + OWNERS[m.host] + "）" : ""}</span>${o.note?.[m.formToken]?.text ? `<div class="meta" style="white-space:pre-wrap">${esc(o.note[m.formToken].text)}</div>` : ""}</div></div>`).join("") : `<div class="empty" style="padding:6px 0">なし</div>`}</div>
       <div class="card"><h3>予約済み<span class="cnt">${done.length}</span></h3>
         ${done.map(m => { const s = o.slots?.[picks[m.formToken]]; return `<div class="row" style="padding:5px 0"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${m.id}')">${esc(svName(m))}</a></div><span class="meta">${s ? slotLabel(s) : ""}${s?.host && OWNERS[s.host] ? "・" + OWNERS[s.host] : ""}</span></div>`; }).join("") || `<div class="empty" style="padding:6px 0">まだいません</div>`}</div>
     </div>
@@ -2042,41 +2043,55 @@ async function addSlots(mk) {
   if (!d || !d.startsWith(mk)) { alert(`${Number(mk.slice(5))}月の日付を選んでください`); return; }
   const ok = times.map(t => { const m = t.match(/^(\d{1,2})(?::(\d{2}))?$/); return m && +m[1] < 23 ? `${m[1].padStart(2, "0")}:${m[2] || "00"}` : null; });
   if (!times.length || ok.includes(null)) { alert("開始時刻を「19:00」のように入れてください（複数は空白で区切ります）"); return; }
-  const o = ensureMtg(mk), exist = new Set(slotsOf(mk).map(s => s.start)), add = {};
-  ok.forEach(t => { const start = `${d}T${t}`; if (!exist.has(start)) add[uid() + t.replace(":", "")] = { start, host }; });
-  if (!Object.keys(add).length) { alert("同じ日時の枠がすでにあります"); return; }
+  const o = ensureMtg(mk), exist = new Set(slotsOf(mk).map(s => s.start + "|" + (s.host || ""))), add = {};
+  ok.forEach(t => { const start = `${d}T${t}`; if (host === "" || !exist.has(start + "|" + host)) add[uid() + t.replace(":", "")] = { start, host }; });
+  if (!Object.keys(add).length) { alert("同じ日時・同じ担当の枠がすでにあります"); return; }
   Object.assign(o.slots, add); ui.msKeep = { d, host }; render(); toast(`${Object.keys(add).length}枠を追加しました`);
   $("msDate").value = d; $("msHost").value = host;
   await save("PATCH", `mtg/${mk}/slots`, add);
 }
+function openHostBulk() {
+  const list = membersArr().filter(m => m.status !== "left" && !isSub(m) && !m.noFee).sort(byNo);
+  const opt = h => `<option value="">未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}" ${h === k ? "selected" : ""}>${v}</option>`).join("")}`;
+  modal(`<h3>MTGの担当をまとめて設定</h3><p class="hint">会員ごとに、いつもMTGを担当する代表を選んでください。予約画面では、担当の代表の枠だけが表示されます（未定の人はどちらの枠も選べます）。</p>
+    <div class="pblist">${list.map(m => `<div class="pbRow" style="padding:6px 4px;border-bottom:1px solid var(--line)"><span class="meta" style="width:42px">${esc(m.salonNo || "")}</span><span class="grow">${esc(m.nick || m.name)} <span class="meta">${esc(m.nick ? m.name : "")}</span></span><select class="hbSel" data-id="${m.id}" style="width:auto">${opt(m.host || "")}</select></div>`).join("")}</div>
+    <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveHostBulk()">保存</button></div>`);
+}
+async function saveHostBulk() {
+  const patch = {}; document.querySelectorAll(".hbSel").forEach(e => { const id = e.dataset.id; if ((state.members[id].host || "") !== e.value) { state.members[id].host = e.value; patch[`${id}/host`] = e.value; } });
+  closeModal(); render(); toast(Object.keys(patch).length ? `${Object.keys(patch).length}人の担当を保存しました` : "変更はありません");
+  if (Object.keys(patch).length) { await save("PATCH", "members", patch); for (const mk of Object.keys(state.mtg || {})) if (state.mtg[mk]?.cfg?.open) await syncMtgAllow(mk); render(); }
+}
 let ptDraft = [];
-function openPattern() { ptDraft = JSON.parse(JSON.stringify(state.mtgPattern || [])); if (!ptDraft.length) ptDraft.push({ dow: 2, time: "20:00", host: "" }); renderPattern(); }
-function ptSync() { ptDraft = ptDraft.map((p, i) => ({ dow: Number($("ptD" + i).value), time: $("ptT" + i).value, host: $("ptH" + i).value })); }
-function ptRow(i, act) { ptSync(); if (act === "del") ptDraft.splice(i, 1); else ptDraft.push({ ...(ptDraft[ptDraft.length - 1] || { dow: 2, time: "20:00", host: "" }) }); renderPattern(); }
+function openPattern() { ptDraft = JSON.parse(JSON.stringify(state.mtgPattern || [])); if (!ptDraft.length) ptDraft.push({ dow: 2, times: "20:00 21:00 22:00", host: "" }); renderPattern(); }
+const parseTimes = v => String(v || "").replace(/[：]/g, ":").replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).split(/[\s,、，]+/).filter(Boolean).map(t => { const m = t.match(/^(\d{1,2})(?::(\d{2}))?$/); return m && +m[1] < 24 ? `${m[1].padStart(2, "0")}:${m[2] || "00"}` : null; });
+function ptSync() { ptDraft = ptDraft.map((p, i) => ({ dow: Number($("ptD" + i).value), times: $("ptT" + i).value.trim(), host: $("ptH" + i).value })); }
+function ptRow(i, act) { ptSync(); if (act === "del") ptDraft.splice(i, 1); else ptDraft.push({ ...(ptDraft[ptDraft.length - 1] || { dow: 2, times: "20:00 21:00 22:00", host: "" }) }); renderPattern(); }
 function renderPattern() {
-  modal(`<h3>いつもの枠</h3><p class="hint">毎月、同じ曜日・時刻・担当で入れる枠を登録します（1枠1時間）。各代表の都合のいい曜日を入れてください。月曜・金曜など入れない曜日は、登録しなければ枠は作られません。</p>
+  modal(`<h3>いつもの枠</h3><p class="hint">毎月、同じ曜日・時刻・担当で入れる枠を登録します（1枠1時間）。開始時刻は「20:00 21:00 22:00」のように並べて入れると、20〜23時の3枠になります。同じ曜日・時間でも、担当が違えば別の枠として作られます（同じ時間に2人ミーティングできます）。各代表の都合のいい曜日を入れてください。月曜・金曜など入れない曜日は、登録しなければ枠は作られません。</p>
     ${ptDraft.map((p, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
       <select id="ptD${i}" style="width:auto">${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}" ${p.dow === d ? "selected" : ""}>${WDN[d]}曜</option>`).join("")}</select>
-      <input id="ptT${i}" type="time" value="${esc(p.time)}" style="width:auto">
+      <input id="ptT${i}" value="${esc(p.times || p.time || "")}" placeholder="20:00 21:00 22:00" style="flex:1;min-width:150px">
       <select id="ptH${i}" style="width:auto"><option value="">担当未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}" ${p.host === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       <button class="btn sm danger" onclick="ptRow(${i},'del')">削除</button></div>`).join("")}
     <button class="btn sm" onclick="ptRow(0,'add')">＋ 行を追加</button>
     <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="savePattern()">保存</button></div>`);
 }
 async function savePattern() {
-  ptSync(); const l = ptDraft.filter(p => /^\d{2}:\d{2}$/.test(p.time));
-  if (l.length !== ptDraft.length) { alert("時刻を入れてください"); return; }
+  ptSync(); const bad = ptDraft.some(p => { const t = parseTimes(p.times); return !t.length || t.includes(null); });
+  if (bad) { alert("開始時刻を「20:00 21:00 22:00」のように入れてください"); return; }
+  const l = ptDraft.map(p => ({ dow: p.dow, times: parseTimes(p.times).join(" "), host: p.host }));
   state.mtgPattern = l; closeModal(); render(); toast("いつもの枠を保存しました");
   await save("PUT", "mtgPattern", l.length ? l : null);
 }
 async function applyPattern(mk) {
   const [y, m] = mk.split("-").map(Number), last = new Date(y, m, 0).getDate(), today = todayStr();
   const skip = new Set(($("ptSkip").value || "").replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).split(/[^\d]+/).filter(Boolean).map(Number));
-  const exist = new Set(slotsOf(mk).map(s => s.start)), add = {};
+  const exist = new Set(slotsOf(mk).map(s => s.start + "|" + (s.host || ""))), add = {};
   for (let d = 1; d <= last; d++) {
     const ds = `${mk}-${String(d).padStart(2, "0")}`, dow = new Date(y, m - 1, d).getDay();
     if (ds <= today || skip.has(d)) continue;
-    state.mtgPattern.filter(p => p.dow === dow).forEach(p => { const start = `${ds}T${p.time}`; if (!exist.has(start)) { add[uid() + p.time.replace(":", "")] = { start, host: p.host || "" }; exist.add(start); } });
+    state.mtgPattern.filter(p => p.dow === dow).forEach(p => (p.times || p.time || "").split(" ").filter(Boolean).forEach(t => { const start = `${ds}T${t}`, k = start + "|" + (p.host || ""); if (!exist.has(k)) { add[uid() + t.replace(":", "")] = { start, host: p.host || "" }; exist.add(k); } }));
   }
   const n = Object.keys(add).length;
   if (!n) { alert("新しく作る枠はありません（すでに作ってあるか、今日より後の該当する日がありません）"); return; }
@@ -2139,6 +2154,7 @@ function openMember(id) {
     <div class="f"><label>ふりがな（並び替え用）</label><input id="fKana" value="${esc(m.kana)}"></div></div>
     <div class="f2"><div class="f"><label>サロン名</label><input id="fNick" value="${esc(m.nick)}"></div>
     <div class="f"><label>コース</label><select id="fCourse">${Object.entries(COURSES).map(([k, v]) => `<option value="${k}" ${m.course === k ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
+    <div class="f2"><div class="f"><label>MTGの担当</label><select id="fHost"><option value="">未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}" ${m.host === k ? "selected" : ""}>${v}</option>`).join("")}</select></div><div></div></div>
     <div class="f2"><div class="f"><label>入会日</label><input id="fJoin" type="date" value="${esc(m.joinDate)}"></div>
     <div class="f"><label>状態</label><select id="fStatus">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${(m.status || "active") === k ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
     <div id="leftWrap">
@@ -2179,7 +2195,7 @@ async function saveMember(id) {
   if (!name) { alert("氏名を入力してください"); return; }
   const num = v => v === "" ? null : Number(v);
   const data = {
-    salonNo: $("fNo").value.trim(), parentId: $("fParent").value, noFee: $("fNoFee").checked, payWith: $("fPayWith").value, email: $("fEmail").value.trim(), phone: $("fPhone").value.trim(),
+    salonNo: $("fNo").value.trim(), host: $("fHost").value, parentId: $("fParent").value, noFee: $("fNoFee").checked, payWith: $("fPayWith").value, email: $("fEmail").value.trim(), phone: $("fPhone").value.trim(),
     name, kana: $("fKana").value.trim(), nick: $("fNick").value.trim(), course: $("fCourse").value,
     joinDate: $("fJoin").value, status: $("fStatus").value, leftDate: ["left", "leaving"].includes($("fStatus").value) ? $("fLeft").value : "",
     leaveReason: $("fLeaveReason").value.trim(), leaveLog: $("fLeaveLog").value.trim(),
@@ -2190,10 +2206,11 @@ async function saveMember(id) {
     referrer: $("fRefSel").value === "__other" ? $("fRef").value.trim() : "", contractStatus: $("fContract").value, contractDate: $("fContractDate").value,
   };
   const newId = id || uid();
-  const subChanged = (state.members[newId]?.parentId || "") !== data.parentId;
+  const subChanged = (state.members[newId]?.parentId || "") !== data.parentId, old0Host = state.members[newId]?.host || "";
   state.members[newId] = { ...(state.members[newId] || { createdAt: Date.now() }), ...data };
   closeModal(); render(); toast("保存しました");
   await save(id ? "PATCH" : "PUT", `members/${newId}`, id ? data : state.members[newId]);
+  if ((old0Host !== (data.host || "")) && id) for (const mk of Object.keys(state.mtg || {})) if (state.mtg[mk]?.cfg?.open) await syncMtgAllow(mk);
   if (subChanged && Object.keys(state.formLookup || {}).length) { if (!data.parentId) await ensureTokens(); await ensureLookup(); } // 共通URLの電話番号の対応表を更新
 }
 function delMember(id) {
