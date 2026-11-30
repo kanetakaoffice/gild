@@ -69,6 +69,7 @@ h3{font-size:15px;margin:0 0 8px}
 .t-both{background:var(--gold-soft);color:var(--gold)}
 .t-red{background:var(--red-soft);color:var(--red)}
 .t-gray{background:#eee;color:#777}
+.t-blue{background:#e3edf5;color:#3d6a8f}
 .t-green{background:var(--green-soft);color:var(--green)}
 .t-orange{background:#fbefdc;color:#a8661c}
 
@@ -228,6 +229,7 @@ h3{font-size:15px;margin:0 0 8px}
 .pfee{font-size:10px;color:var(--sub);margin-top:2px;line-height:1}
 .pay .sumc{text-align:right;white-space:nowrap;padding-left:14px}
 .pay tr.ptotal td{background:#faf9f5;font-size:12px}
+.pc.out{background:#3d6a8f;border-color:#3d6a8f;color:#fff}
 .pc.part{background:#fbefdc;border-color:#ecd3a9;color:#a8661c;font-size:11px}
 /* ページ見出しバー */
 .pbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px}
@@ -368,7 +370,7 @@ const LEAVE_CHECKS = { date: "退会日を確定した", pay: "月額などの�
 const leaveDone = m => Object.keys(LEAVE_CHECKS).filter(k => m.leaveChecks?.[k]).length;
 const stTag = st => st && st !== "active" ? ` <span class="tag ${st === "leaving" ? "t-orange" : "t-gray"}">${STATUS[st]}</span>` : "";
 
-let state = { members: {}, meetings: {}, payments: {}, arrears: {}, logs: {}, formTokens: {}, formSubs: {}, formLookup: {}, formConfig: {}, issues: {}, surveys: {}, surveyAns: {}, surveyAllow: {}, mtg: {}, mtgAllow: {}, mtgTpl: "", mtgPattern: [] };
+let state = { members: {}, meetings: {}, payments: {}, payouts: {}, arrears: {}, logs: {}, formTokens: {}, formSubs: {}, formLookup: {}, formConfig: {}, issues: {}, surveys: {}, surveyAns: {}, surveyAllow: {}, mtg: {}, mtgAllow: {}, mtgTpl: "", mtgPattern: [] };
 const CHECK = { unchecked: "未確認", has: "未入金あり", none: "未入金なし", exempt: "対象外" }; // 対象外：運営・スタッフ・HAYATOなど、聞き取りが必要ない人
 const ARR_ST = { unpaid: "未入金", settled: "精算済み" };
 const EVID = { line: "LINE", mail: "メール", apply: "買取依頼書・買取申請", form: "回答フォーム", slip: "納品書・発送伝票", bank: "振込・取引明細", photo: "写真・スクショ", other: "その他" };
@@ -519,7 +521,7 @@ async function loadAll() {
   if (DEMO) return;
   const d = await db("GET", "") || {};
   shadow = JSON.parse(JSON.stringify(d)); // 変更履歴用：最後に保存された状態
-  state.members = d.members || {}; state.meetings = d.meetings || {}; state.payments = d.payments || {}; state.arrears = d.arrears || {}; state.logs = d.logs || {}; state.formTokens = d.formTokens || {}; state.formSubs = d.formSubs || {}; state.formConfig = d.formConfig || {}; state.issues = d.issues || {}; state.surveys = d.surveys || {}; state.surveyAns = d.surveyAns || {}; state.surveyAllow = d.surveyAllow || {}; state.mtg = d.mtg || {}; state.mtgAllow = d.mtgAllow || {}; state.mtgTpl = d.mtgTpl || ""; state.mtgPattern = Array.isArray(d.mtgPattern) ? d.mtgPattern.filter(Boolean) : Object.values(d.mtgPattern || {});
+  state.members = d.members || {}; state.meetings = d.meetings || {}; state.payments = d.payments || {}; state.payouts = d.payouts || {}; state.arrears = d.arrears || {}; state.logs = d.logs || {}; state.formTokens = d.formTokens || {}; state.formSubs = d.formSubs || {}; state.formConfig = d.formConfig || {}; state.issues = d.issues || {}; state.surveys = d.surveys || {}; state.surveyAns = d.surveyAns || {}; state.surveyAllow = d.surveyAllow || {}; state.mtg = d.mtg || {}; state.mtgAllow = d.mtgAllow || {}; state.mtgTpl = d.mtgTpl || ""; state.mtgPattern = Array.isArray(d.mtgPattern) ? d.mtgPattern.filter(Boolean) : Object.values(d.mtgPattern || {});
 }
 
 /* ---------- 計算 ---------- */
@@ -571,8 +573,17 @@ function yearSums(m, y) {
     if (isPaid(m.id, k)) paid += paidAmt(m, k); else if (k <= now) due += feeFor(m, k) || 0; }
   return { paid, due };
 }
+// 講師：月額はいただかず、運営から講師料を支払う。lecturerFrom（YYYY-MM）より前は普通の会員として月額の対象
+const isLecturer = m => !!m?.lecturer && !m.noFee && !isSub(m);
+const lecturerMonth = (m, k) => isLecturer(m) && (!m.lecturerFrom || k >= m.lecturerFrom);
+const lecPay = m => m.lecturerPay == null || m.lecturerPay === "" ? 30000 : Number(m.lecturerPay);
+const inTerm = (m, k) => !(m.joinDate && k < ym(m.joinDate)) && !((m.status === "left" || m.status === "leaving") && m.leftDate && k > ym(m.leftDate)) && !(m.status === "left" && !m.leftDate);
+const payoutApplies = (m, k) => lecturerMonth(m, k) && inTerm(m, k) && !(m.lecturerFrom && k < m.lecturerFrom);
+const isPaidOut = (id, k) => !!state.payouts[id]?.[k];
+const paidOutAmt = (m, k) => { const v = state.payouts[m.id]?.[k]; return typeof v === "number" ? v : v ? lecPay(m) : 0; };
 function monthApplies(m, k) {
-  if (isSub(m) || m.noFee || payPartner(m)) return false; // 別アカウント・運営側・支払いをまとめている人は対象外
+  if (isSub(m) || m.noFee || payPartner(m)) return false;
+  if (lecturerMonth(m, k)) return false; // 講師の月は月額なし（逆に講師料を支払う） // 別アカウント・運営側・支払いをまとめている人は対象外
   // 入会月以降で、退会していない月だけ支払い対象にする
   if (m.joinDate && k < ym(m.joinDate)) return false;
   if ((m.status === "left" || m.status === "leaving") && m.leftDate && k > ym(m.leftDate)) return false;
@@ -727,12 +738,12 @@ function renderMembersTable(list) {
     <tr>${[["no", "No"], ["kana", "氏名"]].map(([k, l]) => sortTh(k, l)).join("")}<th>サロン名</th><th>コース</th>${sortTh("last", "MTG")}<th>GAIN未入金</th><th>今月</th></tr>
     ${list.map(m => {
       const c = openCare(m.id).length;
-      const pay = !monthApplies(m, k) ? `<span class="tag t-gray">対象外</span>` : isPaid(m.id, k) ? `<span class="tag t-green">済</span>` : `<span class="tag t-red">未</span>`;
+      const pay = payoutApplies(m, k) ? (isPaidOut(m.id, k) ? `<span class="tag t-blue">講師料 払済</span>` : `<span class="tag t-orange">講師料 未払</span>`) : !monthApplies(m, k) ? `<span class="tag t-gray">対象外</span>` : isPaid(m.id, k) ? `<span class="tag t-green">済</span>` : `<span class="tag t-red">未</span>`;
       if (m.noFee) return `<tr class="click staffrow" onclick="go('detail','${m.id}')">
         <td class="meta">${esc(m.salonNo || "")}</td><td><b>${esc(m.name)}</b> <span class="tag t-dark">運営</span>${m.status === "leaving" ? stTag(m.status) : ""}</td>
         <td>${esc(m.nick || "")}</td><td colspan="4" class="meta">運営側の人（コース・ミーティング・支払いの対象外）</td></tr>`;
       return `<tr class="click ${m.status === "left" ? "left" : ""}" onclick="go('detail','${m.id}')">
-        <td class="meta">${esc(m.salonNo || "")}</td><td><b>${esc(m.name)}</b>${stTag(m.status)}${subTag(m)}${payPartner(m) ? ` <span class="tag t-gray">${esc(payPartner(m).nick || payPartner(m).name)}とまとめて支払い</span>` : ""}${warnCount(m.id) ? ` <span class="tag t-red">注意${warnCount(m.id)}</span>` : ""}${c ? ` <span class="tag t-orange" title="ミーティングで出た「運営側でやること」のうち、まだ対応していないもの">やること${c}件</span>` : ""}</td>
+        <td class="meta">${esc(m.salonNo || "")}</td><td><b>${esc(m.name)}</b>${stTag(m.status)}${subTag(m)}${isLecturer(m) ? ` <span class="tag t-blue">講師</span>` : ""}${payPartner(m) ? ` <span class="tag t-gray">${esc(payPartner(m).nick || payPartner(m).name)}とまとめて支払い</span>` : ""}${warnCount(m.id) ? ` <span class="tag t-red">注意${warnCount(m.id)}</span>` : ""}${c ? ` <span class="tag t-orange" title="ミーティングで出た「運営側でやること」のうち、まだ対応していないもの">やること${c}件</span>` : ""}</td>
         <td>${esc(m.nick || "")}</td><td>${courseTag(m.course)}</td>
         <td class="mtgc"><div><span class="meta">前回</span> ${lastLabel(m.id)}</div>${m.nextMtg ? `<div><span class="meta">次回</span> <b>${nextLabel(m)}</b></div>` : ""}</td>
         <td>${(() => { const o = arrOf(m.id).filter(isOpen); if (!o.length) return gcOf(m) === "none" ? `<span class="meta">なし</span>` : ""; const a = o.reduce((t, x) => t + arrAmt(x), 0), u = o.filter(amtUnknown).length;
@@ -843,7 +854,8 @@ function renderDetail() {
       ${payPartner(m) && !isSub(m) && !m.noFee ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">まとめて支払い</span>　<a href="javascript:void 0" onclick="go('detail','${m.payWith}')">${esc((payPartner(m).salonNo ? payPartner(m).salonNo + " " : "") + (payPartner(m).nick || payPartner(m).name))}</a><span class="meta">とまとめて支払い（支払いは相手の会員ページで管理）</span></dd>` : m.noFee && !isSub(m) ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">対象外</span>　<span class="meta">運営側の人のため、支払いの対象外</span></dd>` : isSub(m) ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">対象外</span>　<span class="meta">${esc(subLabel(m).replace(/の別アカウント$/, ""))}でまとめて管理</span></dd>` : `
       ${(() => { const e = entryInfo(m); return `<dt>入会金</dt><dd>${yen(e.fee)}　<span class="tag ${e.st === "done" ? "t-green" : e.st === "part" ? "t-orange" : e.st === "free" ? "t-gray" : "t-red"}">${e.st === "done" ? "支払い済み" : e.st === "part" ? "分割で支払い中" : e.st === "free" ? "入会金なし" : "未払い"}</span>${e.st === "part" ? `　払った額 ${e.paid.toLocaleString()}円・<b class="red">残り ${e.rest.toLocaleString()}円</b>` : ""} <button class="btn sm" onclick="openEntry('${id}')">支払いを記録・確認</button>
         ${m.entryPlan ? `<div class="meta">分割の約束：${esc(m.entryPlan)}</div>` : ""}${e.pays.length ? `<div class="meta">${e.pays.map(x => `${x.date ? fmtD(x.date) : "日付不明"} ${Number(x.amount).toLocaleString()}円`).join("　/　")}</div>` : ""}</dd>`; })()}
-      <dt>月額</dt><dd><b>${yen(feeFor(m, curYM()))}</b><span class="meta">（${Number(curYM().slice(5))}月分）</span>${(() => { const h = histOf(m); if (!h.length) return "";
+      ${isLecturer(m) ? `<dt>講師</dt><dd><span class="tag t-blue">講師</span>　月額なし・運営から講師料 <b>${lecPay(m).toLocaleString()}円</b>/月を支払う${m.lecturerFrom ? `<span class="meta">（${ymLabel(m.lecturerFrom)}分から）</span>` : ""}</dd>` : ""}
+      <dt>月額</dt><dd><b>${lecturerMonth(m, curYM()) ? "なし（講師）" : yen(feeFor(m, curYM()))}</b><span class="meta">（${Number(curYM().slice(5))}月分）</span>${(() => { const h = histOf(m); if (!h.length) return "";
         const seg = []; let prev = m.fee; const first = h[0].from;
         if (prev != null && prev !== "") seg.push(`〜${ymLabel(prevYM(first))}：${Number(prev).toLocaleString()}円`);
         h.forEach((x, i) => seg.push(`${ymLabel(x.from)}〜${h[i + 1] ? ymLabel(prevYM(h[i + 1].from)) : ""}：${Number(x.fee).toLocaleString()}円`));
@@ -911,14 +923,14 @@ function renderDetail() {
 function renderPay() {
   const y = ui.payYear;
   const months = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`);
-  const list = membersArr().filter(m => !isSub(m) && !m.noFee && !payPartner(m) && (m.status !== "left" || months.some(k => monthApplies(m, k))))
+  const list = membersArr().filter(m => !isSub(m) && !m.noFee && !payPartner(m) && (m.status !== "left" || months.some(k => monthApplies(m, k))) && !(isLecturer(m) && !months.some(k => monthApplies(m, k)) && entryInfo(m).st === "free"))
     .sort(byNo);
   const k = curYM();
   const unpaidCnt = months.map(mk => list.filter(m => monthApplies(m, mk) && !isPaid(m.id, mk) && mk <= k).length);
   $("v-pay").innerHTML = pbar("支払い", `<button class="btn gold" onclick="openPayBulk()">まとめて「済」にする</button><button class="btn" onclick="openFeeBulk()">入会金・月額を一括設定</button>`) + `
   <div class="toolbar">
     <button class="btn" onclick="ui.payYear--;renderPay()">◀</button><b>${y}年</b><button class="btn" onclick="ui.payYear++;renderPay()">▶</button>
-    <span class="meta" style="margin-left:6px">支払いの対象 <b style="color:var(--ink)">${list.length}人</b>${(() => { const ex = membersArr().filter(m => m.status !== "left"), st = ex.filter(m => m.noFee).length, pw = ex.filter(m => payPartner(m) && !m.noFee && !isSub(m)).length, sb = ex.filter(isSub).length; const p = [st ? `運営側 ${st}人` : "", pw ? `まとめて支払い ${pw}人` : "", sb ? `別アカウント ${sb}人` : ""].filter(Boolean); return p.length ? `（対象外：${p.join("・")}）` : ""; })()}</span>
+    <span class="meta" style="margin-left:6px">支払いの対象 <b style="color:var(--ink)">${list.length}人</b>${(() => { const ex = membersArr().filter(m => m.status !== "left"), st = ex.filter(m => m.noFee).length, pw = ex.filter(m => payPartner(m) && !m.noFee && !isSub(m)).length, sb = ex.filter(isSub).length, lc = ex.filter(m => isLecturer(m) && !list.some(x => x.id === m.id)).length; const p = [st ? `運営側 ${st}人` : "", lc ? `講師 ${lc}人（下の表）` : "", pw ? `まとめて支払い ${pw}人` : "", sb ? `別アカウント ${sb}人` : ""].filter(Boolean); return p.length ? `（対象外：${p.join("・")}）` : ""; })()}</span>
     <span class="hint" style="margin-left:8px">「未」をタップで支払い済みに。「済」をタップすると金額の修正・未払いに戻すができます。入会前・退会後の月は対象外（−）です。</span>
   </div>
   ${list.length ? `<div class="scroll"><table class="tbl pay">
@@ -934,7 +946,21 @@ function renderPay() {
       const tp = list.reduce((a, m) => a + yearSums(m, y).paid, 0), td = list.reduce((a, m) => a + yearSums(m, y).due, 0);
       return `<tr class="ptotal"><td class="nmc"><b>月ごとの入金合計</b></td><td></td>${mp.map(v => `<td>${v ? (v / 10000).toLocaleString() + "万" : ""}</td>`).join("")}<td class="sumc"><b>${tp.toLocaleString()}</b></td><td class="sumc red">${td ? td.toLocaleString() : "—"}</td></tr>`; })()}
     <tr><td class="nmc hint">未払い人数</td><td></td>${unpaidCnt.map(n => `<td class="hint">${n || ""}</td>`).join("")}<td></td><td></td></tr>
-  </table></div>` : `<div class="card empty">会員が登録されていません</div>`}`;
+  </table></div>` : `<div class="card empty">会員が登録されていません</div>`}
+  ${(() => { const lec = membersArr().filter(m => isLecturer(m) && months.some(mk => payoutApplies(m, mk))).sort(byNo); if (!lec.length) return "";
+    const sums = m => { let paid = 0, due = 0; months.forEach(mk => { if (!payoutApplies(m, mk)) return; if (isPaidOut(m.id, mk)) paid += paidOutAmt(m, mk); else if (mk <= k) due += lecPay(m); }); return { paid, due }; };
+    const mp = months.map(mk => lec.reduce((a, m) => a + (payoutApplies(m, mk) && isPaidOut(m.id, mk) ? paidOutAmt(m, mk) : 0), 0));
+    return `<h3 style="margin:26px 0 4px">講師への支払い <span class="meta" style="font-weight:400">（運営 → 講師　${lec.length}人）</span></h3>
+    <p class="hint" style="margin:0 0 8px">講師は月額をいただかず、運営から講師料を支払います。支払ったら「未」をタップ。「払」をタップすると金額の修正・未払いに戻すができます。</p>
+    <div class="scroll"><table class="tbl pay">
+    <tr><th class="nmc">サロン名</th><th>講師料</th>${months.map(mk => `<th>${Number(mk.slice(5))}月</th>`).join("")}<th class="sumc">${y}年 支払った合計</th><th class="sumc">未払い額</th></tr>
+    ${lec.map(m => `<tr><td class="nmc"><span class="nm" style="cursor:pointer" onclick="go('detail','${m.id}')"><span class="meta">${esc(m.salonNo || "")}</span> <b>${esc(m.nick || m.name)}</b></span>${m.nick ? `<div class="meta" style="font-size:11px">${esc(m.name)}</div>` : ""}</td>
+      <td class="meta">${man(lecPay(m))}/月</td>
+      ${months.map(mk => { const na = !payoutApplies(m, mk), p = isPaidOut(m.id, mk);
+        return `<td><button class="pc ${na ? "na" : p ? "out" : mk > k ? "" : "unpaid"}" ${na ? "disabled" : `onclick="togglePayout('${m.id}','${mk}')"`}>${na ? "−" : p ? "払" : mk > k ? "" : "未"}</button>${na ? "" : `<div class="pfee">${man(p ? paidOutAmt(m, mk) : lecPay(m))}</div>`}</td>`; }).join("")}
+      ${(() => { const t = sums(m); return `<td class="sumc"><b>${t.paid.toLocaleString()}</b></td><td class="sumc ${t.due ? "red" : ""}">${t.due ? t.due.toLocaleString() : "—"}</td>`; })()}</tr>`).join("")}
+    <tr class="ptotal"><td class="nmc"><b>月ごとの支払い合計</b></td><td></td>${mp.map(v => `<td>${v ? (v / 10000).toLocaleString() + "万" : ""}</td>`).join("")}<td class="sumc"><b>${lec.reduce((a, m) => a + sums(m).paid, 0).toLocaleString()}</b></td><td class="sumc red">${(() => { const d = lec.reduce((a, m) => a + sums(m).due, 0); return d ? d.toLocaleString() : "—"; })()}</td></tr>
+    </table></div>`; })()}`;
 }
 
 /* ---------- GAIN未入金 ---------- */
@@ -1389,6 +1415,29 @@ async function unpay(id, k) {
   delete state.payments[id][k]; closeModal(); render(); toast("未払いに戻しました");
   await save("DELETE", `payments/${id}/${k}`);
 }
+function togglePayout(id, k) {
+  const m = state.members[id];
+  if (isPaidOut(id, k)) return openPayoutCell(id, k);
+  const amt = lecPay(m); state.payouts[id] = state.payouts[id] || {}; state.payouts[id][k] = amt;
+  render(); toast(`${m.name}さんに${Number(k.slice(5))}月分の講師料（${amt.toLocaleString()}円）を支払い済みにしました`);
+  save("PUT", `payouts/${id}/${k}`, amt);
+}
+function openPayoutCell(id, k) {
+  const m = { id, ...state.members[id] };
+  modal(`<h3>講師料　${esc(m.name)}　${ymLabel(k)}分</h3>
+    <p class="hint">運営から講師に支払った金額です（毎月の講師料：${lecPay(m).toLocaleString()}円）</p>
+    <div class="f"><label>支払った金額（円）</label><input id="poAmt" type="number" inputmode="numeric" value="${paidOutAmt(m, k)}"></div>
+    <div class="mact"><button class="btn danger" style="margin-right:auto" onclick="unpayout('${id}','${k}')">未払いに戻す</button><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="savePayoutAmt('${id}','${k}')">保存</button></div>`);
+}
+async function savePayoutAmt(id, k) {
+  const v = $("poAmt").value; if (v === "") { alert("金額を入力してください"); return; }
+  state.payouts[id][k] = Number(v); closeModal(); render(); toast("金額を保存しました");
+  await save("PUT", `payouts/${id}/${k}`, Number(v));
+}
+async function unpayout(id, k) {
+  delete state.payouts[id][k]; closeModal(); render(); toast("未払いに戻しました");
+  await save("DELETE", `payouts/${id}/${k}`);
+}
 async function toggleEntry(id) {
   const m = state.members[id], e = entryInfo(m);
   if (e.st === "none" && !m.entryPlan) { // 一括払い：押すだけで支払い済み
@@ -1671,7 +1720,7 @@ function diffs(oldv, newv, pre) {
 }
 function tnOf(mid) { const m = state.members[mid] || getIn(shadow, `members/${mid}`); return m ? `${m.salonNo ? m.salonNo + " " : ""}${m.name || ""}`.trim() : ""; }
 function midOf(root, id, rec) {
-  if (root === "members" || root === "payments") return id;
+  if (root === "members" || root === "payments" || root === "payouts") return id;
   if (root === "formSubs") return state.formTokens[id]?.memberId || "";
   return rec?.memberId || state[root]?.[id]?.memberId || getIn(shadow, `${root}/${id}`)?.memberId || "";
 }
@@ -1705,7 +1754,7 @@ function summarize(root, v) {
   if (v == null || typeof v !== "object") return v == null ? null : String(v);
   if (root === "members") return `${v.salonNo || ""} ${v.name || ""}`.trim();
   if (root === "arrears") return `${v.item || ""}　${v.amount != null ? Number(v.amount).toLocaleString() + "円" : "金額未確定"}`;
-  if (root === "payments") return `${Object.keys(v).length}か月分の支払い記録`;
+  if (root === "payments" || root === "payouts") return `${Object.keys(v).length}か月分の支払い記録`;
   if (root === "issues") return v.title || v.text || "";
   return (v.title || v.text || v.notes || v.item || v.name || "").toString().slice(0, 120) || "（まとめて削除）";
 }
@@ -1722,10 +1771,10 @@ async function readLog(mid) {
   const d = await r.json() || {};
   return Object.entries(d).map(([key, x]) => ({ key, ...x })).sort((a, b) => b.at - a.at);
 }
-const ROOT_LABEL = { members: "会員情報", payments: "月額の支払い", arrears: "GAIN未入金", meetings: "ミーティング記録", logs: "対応記録", issues: "運営課題", formSubs: "フォームの回答", formConfig: "回答フォームの設定" };
+const ROOT_LABEL = { members: "会員情報", payments: "月額の支払い", payouts: "講師料の支払い", arrears: "GAIN未入金", meetings: "ミーティング記録", logs: "対応記録", issues: "運営課題", formSubs: "フォームの回答", formConfig: "回答フォームの設定" };
 const F_LABEL = { name: "氏名", kana: "ふりがな", nick: "サロン名", salonNo: "サロンNo", course: "コース", status: "状態", joinDate: "入会日", leftDate: "退会日", fee: "月額", entryFee: "入会金", entryPaid: "入会金の支払い", entryPlan: "分割の約束", entryPays: "入会金の支払い", feeHistory: "月額の変更履歴",
   email: "メール", phone: "電話番号", contact: "LINE名など", nextMtg: "次回MTG", nextMtgTime: "開始時刻", referrerId: "紹介者", referrer: "紹介者", contractStatus: "契約書", contractDate: "締結日", goal: "目標", progress: "今の状況", goalLog: "目標・状況の履歴", memo: "メモ",
-  gainCheck: "聞き取り", mtgOn: "毎月のMTG対象", host: "MTGの担当", parentId: "まとめて管理する会員", payWith: "支払いをまとめる相手", noFee: "運営側", leaveReason: "退会の理由", leaveLog: "退会のやり取り", leaveChecks: "退会手続き",
+  gainCheck: "聞き取り", mtgOn: "毎月のMTG対象", host: "MTGの担当", parentId: "まとめて管理する会員", payWith: "支払いをまとめる相手", noFee: "運営側", lecturer: "講師", lecturerPay: "講師料", lecturerFrom: "講師になった月", leaveReason: "退会の理由", leaveLog: "退会のやり取り", leaveChecks: "退会手続き",
   date: "日付", item: "商品", qty: "個数", unitPrice: "単価", amount: "金額", settledDate: "精算日", settledBy: "精算方法", evidence: "証拠", evStatus: "証拠の状況", evidenceNote: "証拠の保管場所", note: "メモ",
   host: "担当", notes: "議事録", care: "運営側でやること", careDone: "対応済み", next: "会員の宿題", title: "課題", plan: "方針", owners: "担当", due: "期限", doneAt: "完了", notes_: "経過メモ", checks: "チェックリスト", text: "内容", st: "状態", kind: "種類",
   processed: "処理", processedHow: "処理のしかた", deadline: "期限", closed: "受付終了", type: "種類" };
@@ -1733,6 +1782,7 @@ function fmtVal(f, v, root) {
   if (v == null || v === "") return "（空欄）";
   const last = f.split("/").pop();
   if (root === "payments") return v === "true" ? "済" : `済（${Number(v).toLocaleString()}円）`;
+  if (root === "payouts") return v === "true" ? "支払い済み" : `支払い済み（${Number(v).toLocaleString()}円）`;
   if (last === "gainCheck") return CHECK[v] || v;
   if (last === "status" && root === "members") return STATUS[v] || v;
   if (last === "status" && root === "arrears") return { unpaid: "未入金", settled: "精算済み" }[v] || v;
@@ -1748,7 +1798,7 @@ function fmtVal(f, v, root) {
   return v;
 }
 function fLabel(f, root) {
-  if (root === "payments") { const ym = f.split("/").pop(); return /^\d{4}-\d{2}$/.test(ym) ? `${ymLabel(ym)}分` : "支払い"; }
+  if (root === "payments" || root === "payouts") { const ym = f.split("/").pop(); return /^\d{4}-\d{2}$/.test(ym) ? `${ymLabel(ym)}分` : "支払い"; }
   const parts = f.split("/").filter(Boolean);
   const named = parts.map(p => F_LABEL[p]).filter(Boolean);
   if (parts[0] === "notes" && root === "issues") return "経過メモ" + (named.length > 1 ? "・" + named[named.length - 1] : "");
@@ -2211,6 +2261,9 @@ function openMember(id) {
     <div id="noFeeWrap"><label class="chk" style="color:inherit;font-size:14px;margin:0 0 12px"><input type="checkbox" id="fNoFee" ${m.noFee ? "checked" : ""}>運営側の人（入会金・月額の支払いの対象外にする）</label>
       <div class="f" id="payWithWrap"><label>支払いをまとめる相手（夫婦などで、入会金・月額を相手の分としてまとめて払っている場合）</label><select id="fPayWith"><option value="">なし（この会員が自分で払う）</option>${membersArr().filter(x => x.id !== id && !x.payWith).sort(byNo).map(x => `<option value="${x.id}" ${m.payWith === x.id ? "selected" : ""}>${esc((x.salonNo ? x.salonNo + " " : "") + x.name + (x.nick ? "（" + x.nick + "）" : ""))}</option>`).join("")}</select></div></div>
     <div id="feeWrap">
+    <label class="chk" style="color:inherit;font-size:14px;margin:0 0 8px"><input type="checkbox" id="fLec" ${m.lecturer ? "checked" : ""} onchange="$('lecWrap').classList.toggle('hidden', !this.checked)">講師（月額はいただかず、運営から講師料を支払う）</label>
+    <div id="lecWrap" class="f2 ${m.lecturer ? "" : "hidden"}"><div class="f"><label>講師料（円／月）</label><input id="fLecPay" type="number" inputmode="numeric" value="${esc(m.lecturerPay ?? 30000)}"></div>
+      <div class="f"><label>何月分から講師か（空欄＝入会したときから）</label><input id="fLecFrom" type="month" value="${esc(m.lecturerFrom || "")}"></div></div>
     <div class="f2"><div class="f"><label>入会金（円）</label><input id="fEntry" type="number" inputmode="numeric" value="${esc(m.entryFee)}"></div>
     <div class="f"><label>月額（円）<span class="meta">　変更履歴がある場合は、最初の変更より前の金額</span></label><input id="fFee" type="number" inputmode="numeric" value="${esc(m.fee)}"></div></div>
     <div class="f"><label>月額の変更履歴（何月分から、いくらに変わったか）</label>
@@ -2245,7 +2298,7 @@ async function saveMember(id) {
     name, kana: $("fKana").value.trim(), nick: $("fNick").value.trim(), course: $("fCourse").value,
     joinDate: $("fJoin").value, status: $("fStatus").value, leftDate: ["left", "leaving"].includes($("fStatus").value) ? $("fLeft").value : "",
     leaveReason: $("fLeaveReason").value.trim(), leaveLog: $("fLeaveLog").value.trim(),
-    entryFee: num($("fEntry").value), fee: num($("fFee").value), entryPaid: $("fEntryPaid").checked,
+    entryFee: num($("fEntry").value), fee: num($("fFee").value), lecturer: $("fLec").checked, lecturerPay: $("fLec").checked ? num($("fLecPay").value) : null, lecturerFrom: $("fLec").checked ? $("fLecFrom").value : "", entryPaid: $("fEntryPaid").checked,
     feeHistory: (() => { const o = {}; document.querySelectorAll(".fhrow").forEach(r => { const f = r.querySelector(".fhFrom").value, v = r.querySelector(".fhFee").value; if (f && v !== "") o[f] = { from: f, fee: Number(v) }; }); return Object.keys(o).length ? o : null; })(),
     contact: $("fContact").value.trim(), updatedAt: Date.now(),
     referrerId: ["", "__other"].includes($("fRefSel").value) ? "" : $("fRefSel").value,
