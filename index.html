@@ -301,7 +301,7 @@ h3{font-size:15px;margin:0 0 8px}
         <button data-tab="members" onclick="go('members')">会員</button>
         <button data-tab="issues" onclick="go('issues')">運営課題</button>
         <button data-tab="pay" onclick="go('pay')">支払い</button>
-        <button data-tab="surveys" onclick="go('surveys')">アンケート</button>
+        <button data-tab="surveys" onclick="go('surveys')">フォーム</button>
         <button data-tab="arrears" onclick="go('arrears')">GAIN未入金</button>
       </nav>
       <div class="user"><span id="userEmail" class="hide-sp"></span><button onclick="refreshApp()" title="最新の状態に更新">↻ 更新</button><button onclick="openAudit()">変更履歴</button><button onclick="openPw()">パスワード変更</button><button onclick="logout()">ログアウト</button></div>
@@ -1790,8 +1790,8 @@ function renderSurveys() {
   const sel = ui.svSel && state.surveys[ui.svSel] ? ui.svSel : null;
   if (sel) return renderSurvey(sel);
   const list = svArr();
-  $("v-surveys").innerHTML = pbar("アンケート・出欠", `<button class="btn pri" onclick="openSurvey()">＋ フォームを作る</button>`) + `
-  <p class="hint" style="margin:0 0 12px">イベントの出欠やアンケートを、会員に共通のURLで答えてもらえます。電話番号で本人を確認するので、誰が答えていないかも分かります。</p>
+  $("v-surveys").innerHTML = pbar("フォーム", `<button class="btn pri" onclick="openSurvey()">＋ フォームを作る</button>`) + `
+  <p class="hint" style="margin:0 0 12px">イベントの出欠やアンケートなどを、会員に共通のURLで答えてもらえます。電話番号で本人を確認するので、誰が答えていないかも分かります。</p>
   ${list.length ? list.map(sv => { const ans = svLatest(sv.id), tg = svTargets(sv.id), n = tg.filter(x => ans[x.t]).length, late = sv.deadline && Date.now() > new Date(sv.deadline).getTime();
     return `<div class="card rowlink" onclick="ui.svSel='${sv.id}';renderSurveys()"><div style="display:flex;gap:10px;align-items:flex-start"><div class="grow">
       <b style="font-size:16px">${esc(sv.title || "（無題）")}</b> ${sv.closed ? `<span class="tag t-gray">受付終了</span>` : late ? `<span class="tag t-orange">期限を過ぎています</span>` : `<span class="tag t-green">受付中</span>`}
