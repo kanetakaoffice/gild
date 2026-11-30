@@ -122,6 +122,7 @@ h3{font-size:15px;margin:0 0 8px}
 .svopt{background:#faf9f5;border-radius:8px;padding:10px 12px}.svhead{display:flex;justify-content:space-between;align-items:baseline}.svn{font-size:24px}
 .svbar{height:6px;background:#ece7dc;border-radius:3px;margin:6px 0}.svbar span{display:block;height:100%;background:var(--gold);border-radius:3px}
 .svnames{font-size:12px;line-height:1.6}
+.mtgc{font-size:13px;line-height:1.5;white-space:nowrap}
 .iss-plan{font-size:13px;white-space:pre-wrap;margin-top:3px;color:#444}
 .chip.on{background:var(--dark);color:#fff;border-color:var(--dark)}
 
@@ -717,18 +718,20 @@ function renderMembersTable(list) {
   const staff = list.filter(m => m.noFee).length, subs = list.filter(isSub).length;
   $("memTable").innerHTML = `<div class="meta" style="margin:0 0 8px 2px">${list.length}人を表示中${staff || subs ? `（うち${[staff ? `運営側 ${staff}人` : "", subs ? `別アカウント ${subs}人` : ""].filter(Boolean).join("・")}）` : ""}</div>` + (list.length ? `
   <div class="scroll"><table class="tbl">
-    <tr>${[["no", "No"], ["kana", "氏名"]].map(([k, l]) => sortTh(k, l)).join("")}<th>サロン名</th><th>コース</th>${sortTh("next", "次回MTG")}${sortTh("last", "前回MTG", "hide-sp")}<th>今月</th><th>未対応</th></tr>
+    <tr>${[["no", "No"], ["kana", "氏名"]].map(([k, l]) => sortTh(k, l)).join("")}<th>サロン名</th><th>コース</th>${sortTh("last", "MTG")}<th>GAIN未入金</th><th>今月</th></tr>
     ${list.map(m => {
       const c = openCare(m.id).length;
       const pay = !monthApplies(m, k) ? `<span class="tag t-gray">対象外</span>` : isPaid(m.id, k) ? `<span class="tag t-green">済</span>` : `<span class="tag t-red">未</span>`;
       if (m.noFee) return `<tr class="click staffrow" onclick="go('detail','${m.id}')">
         <td class="meta">${esc(m.salonNo || "")}</td><td><b>${esc(m.name)}</b> <span class="tag t-dark">運営</span>${m.status === "leaving" ? stTag(m.status) : ""}</td>
-        <td>${esc(m.nick || "")}</td><td colspan="5" class="meta">運営側の人（コース・ミーティング・支払いの対象外）</td></tr>`;
+        <td>${esc(m.nick || "")}</td><td colspan="4" class="meta">運営側の人（コース・ミーティング・支払いの対象外）</td></tr>`;
       return `<tr class="click ${m.status === "left" ? "left" : ""}" onclick="go('detail','${m.id}')">
-        <td class="meta">${esc(m.salonNo || "")}</td><td><b>${esc(m.name)}</b>${stTag(m.status)}${subTag(m)}${payPartner(m) ? ` <span class="tag t-gray">${esc(payPartner(m).nick || payPartner(m).name)}とまとめて支払い</span>` : ""}${warnCount(m.id) ? ` <span class="tag t-red">注意${warnCount(m.id)}</span>` : ""}</td>
+        <td class="meta">${esc(m.salonNo || "")}</td><td><b>${esc(m.name)}</b>${stTag(m.status)}${subTag(m)}${payPartner(m) ? ` <span class="tag t-gray">${esc(payPartner(m).nick || payPartner(m).name)}とまとめて支払い</span>` : ""}${warnCount(m.id) ? ` <span class="tag t-red">注意${warnCount(m.id)}</span>` : ""}${c ? ` <span class="tag t-orange" title="ミーティングで出た「運営側でやること」のうち、まだ対応していないもの">やること${c}件</span>` : ""}</td>
         <td>${esc(m.nick || "")}</td><td>${courseTag(m.course)}</td>
-        <td>${nextLabel(m)}</td><td class="hide-sp">${lastLabel(m.id)}</td>
-        <td>${pay}</td><td>${c ? `<span class="tag t-red">${c}件</span>` : ""}</td></tr>`;
+        <td class="mtgc"><div><span class="meta">前回</span> ${lastLabel(m.id)}</div>${m.nextMtg ? `<div><span class="meta">次回</span> <b>${nextLabel(m)}</b></div>` : ""}</td>
+        <td>${(() => { const o = arrOf(m.id).filter(isOpen); if (!o.length) return gcOf(m) === "none" ? `<span class="meta">なし</span>` : ""; const a = o.reduce((t, x) => t + arrAmt(x), 0), u = o.filter(amtUnknown).length;
+          return `<span class="tag t-red">${a ? (a >= 10000 ? (Math.round(a / 1000) / 10).toLocaleString() + "万円" : a.toLocaleString() + "円") : "未入金"}</span>${u ? `<div class="meta" style="font-size:11px">金額未確定 ${u}件</div>` : ""}`; })()}</td>
+        <td>${pay}</td></tr>`;
     }).join("")}
   </table></div>
   ` : `<div class="card empty">該当する会員はいません</div>`);
