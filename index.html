@@ -368,7 +368,7 @@ const LEAVE_CHECKS = { date: "退会日を確定した", pay: "月額などの�
 const leaveDone = m => Object.keys(LEAVE_CHECKS).filter(k => m.leaveChecks?.[k]).length;
 const stTag = st => st && st !== "active" ? ` <span class="tag ${st === "leaving" ? "t-orange" : "t-gray"}">${STATUS[st]}</span>` : "";
 
-let state = { members: {}, meetings: {}, payments: {}, arrears: {}, logs: {}, formTokens: {}, formSubs: {}, formLookup: {}, formConfig: {}, issues: {}, surveys: {}, surveyAns: {}, surveyAllow: {}, mtg: {}, mtgAllow: {} };
+let state = { members: {}, meetings: {}, payments: {}, arrears: {}, logs: {}, formTokens: {}, formSubs: {}, formLookup: {}, formConfig: {}, issues: {}, surveys: {}, surveyAns: {}, surveyAllow: {}, mtg: {}, mtgAllow: {}, mtgTpl: "" };
 const CHECK = { unchecked: "未確認", has: "未入金あり", none: "未入金なし", exempt: "対象外" }; // 対象外：運営・スタッフ・HAYATOなど、聞き取りが必要ない人
 const ARR_ST = { unpaid: "未入金", settled: "精算済み" };
 const EVID = { line: "LINE", mail: "メール", apply: "買取依頼書・買取申請", form: "回答フォーム", slip: "納品書・発送伝票", bank: "振込・取引明細", photo: "写真・スクショ", other: "その他" };
@@ -519,7 +519,7 @@ async function loadAll() {
   if (DEMO) return;
   const d = await db("GET", "") || {};
   shadow = JSON.parse(JSON.stringify(d)); // 変更履歴用：最後に保存された状態
-  state.members = d.members || {}; state.meetings = d.meetings || {}; state.payments = d.payments || {}; state.arrears = d.arrears || {}; state.logs = d.logs || {}; state.formTokens = d.formTokens || {}; state.formSubs = d.formSubs || {}; state.formConfig = d.formConfig || {}; state.issues = d.issues || {}; state.surveys = d.surveys || {}; state.surveyAns = d.surveyAns || {}; state.surveyAllow = d.surveyAllow || {}; state.mtg = d.mtg || {}; state.mtgAllow = d.mtgAllow || {};
+  state.members = d.members || {}; state.meetings = d.meetings || {}; state.payments = d.payments || {}; state.arrears = d.arrears || {}; state.logs = d.logs || {}; state.formTokens = d.formTokens || {}; state.formSubs = d.formSubs || {}; state.formConfig = d.formConfig || {}; state.issues = d.issues || {}; state.surveys = d.surveys || {}; state.surveyAns = d.surveyAns || {}; state.surveyAllow = d.surveyAllow || {}; state.mtg = d.mtg || {}; state.mtgAllow = d.mtgAllow || {}; state.mtgTpl = d.mtgTpl || "";
 }
 
 /* ---------- 計算 ---------- */
@@ -2068,10 +2068,15 @@ function openMtgLinks(mk) {
   modal(`<h3>送るURL・案内文 — ${Number(mk.slice(0, 4))}年${mo}月のMTG予約</h3>
     ${o.cfg.open ? "" : `<p class="hint" style="color:#a8661c">まだ受付を始めていません。送る前に「受付を始める」を押してください。</p>`}
     <div class="f"><label>共通のURL（全員に同じURLを送れます）</label><div style="display:flex;gap:6px"><input value="${esc(url)}" readonly onclick="this.select()"><button class="btn sm" style="white-space:nowrap;flex-shrink:0" onclick="copyText('${url}',this)">URLをコピー</button></div></div>
-    <div class="f"><label>案内文（直して「保存」すると、次に開いたときもこの文が出ます）</label><textarea id="mtgMsg" style="min-height:260px">${esc(o.cfg.message || msg)}</textarea></div>
+    <div class="f"><label>案内文（直して「保存」すると、次に開いたときもこの文が出ます）</label><textarea id="mtgMsg" style="min-height:260px">${esc(o.cfg.message || (state.mtgTpl ? state.mtgTpl.replaceAll("{URL}", url).replaceAll("{月}", mo + "月") : msg))}</textarea>
+      <div class="meta">${o.cfg.message ? "この月の案内文を保存済みです" : state.mtgTpl ? "前に保存した案内文をもとに、月とURLをこの月のものに置き換えています" : "最初の案内文です"}。保存すると、次の月からもこの文（月とURLは自動で置き換え）が使われます。</div></div>
     <div class="mact"><button class="btn" onclick="closeModal()">閉じる</button><button class="btn pri" onclick="saveMtgMsg('${mk}',this)">保存してコピー</button></div>`);
 }
-async function saveMtgMsg(mk, btn) { const t = $("mtgMsg").value; copyText(t, btn); state.mtg[mk].cfg.message = t; await save("PATCH", `mtg/${mk}/cfg`, { message: t }); }
+async function saveMtgMsg(mk, btn) {
+  const t = $("mtgMsg").value, mo = Number(mk.slice(5)); copyText(t, btn); state.mtg[mk].cfg.message = t;
+  const tpl = t.replaceAll(MTG_URL(mk), "{URL}").replaceAll(`${mo}月`, "{月}"); state.mtgTpl = tpl; // 次の月からのひな形
+  await save("PATCH", `mtg/${mk}/cfg`, { message: t }); await save("PUT", "mtgTpl", tpl);
+}
 
 /* ---------- モーダル ---------- */
 function modal(html) { $("modalRoot").innerHTML = `<div class="ov" onclick="if(event.target===this)closeModal()"><div class="modal">${html}</div></div>`; }
