@@ -123,6 +123,9 @@ h3{font-size:15px;margin:0 0 8px}
 .svbar{height:6px;background:#ece7dc;border-radius:3px;margin:6px 0}.svbar span{display:block;height:100%;background:var(--gold);border-radius:3px}
 .svnames{font-size:12px;line-height:1.6}
 .mtgc{font-size:13px;line-height:1.5;white-space:nowrap}
+.mtggrid{display:grid;grid-template-columns:1fr;gap:0 14px}@media (min-width:1100px){.mtggrid{grid-template-columns:3fr 2fr}}
+.slotrow{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px;margin:3px 0;background:#faf9f5;flex-wrap:wrap}.slotrow.on{background:#eef5ef}.slotrow.past{opacity:.55}
+.slotrow .st{width:118px;font-size:14px}.slotrow select{width:auto;padding:5px 8px;font-size:13px}.slotrow .grow{flex:1;min-width:140px}
 .iss-plan{font-size:13px;white-space:pre-wrap;margin-top:3px;color:#444}
 .chip.on{background:var(--dark);color:#fff;border-color:var(--dark)}
 
@@ -302,6 +305,7 @@ h3{font-size:15px;margin:0 0 8px}
         <button data-tab="members" onclick="go('members')">会員</button>
         <button data-tab="issues" onclick="go('issues')">運営課題</button>
         <button data-tab="pay" onclick="go('pay')">支払い</button>
+        <button data-tab="mtg" onclick="go('mtg')">MTG予約</button>
         <button data-tab="surveys" onclick="go('surveys')">フォーム</button>
         <button data-tab="arrears" onclick="go('arrears')">GAIN未入金</button>
       </nav>
@@ -326,6 +330,7 @@ h3{font-size:15px;margin:0 0 8px}
     <section id="v-arrears" class="hidden"></section>
     <section id="v-issues" class="hidden"></section>
     <section id="v-surveys" class="hidden"></section>
+    <section id="v-mtg" class="hidden"></section>
   </main>
 </div>
 
@@ -363,7 +368,7 @@ const LEAVE_CHECKS = { date: "退会日を確定した", pay: "月額などの�
 const leaveDone = m => Object.keys(LEAVE_CHECKS).filter(k => m.leaveChecks?.[k]).length;
 const stTag = st => st && st !== "active" ? ` <span class="tag ${st === "leaving" ? "t-orange" : "t-gray"}">${STATUS[st]}</span>` : "";
 
-let state = { members: {}, meetings: {}, payments: {}, arrears: {}, logs: {}, formTokens: {}, formSubs: {}, formLookup: {}, formConfig: {}, issues: {}, surveys: {}, surveyAns: {}, surveyAllow: {} };
+let state = { members: {}, meetings: {}, payments: {}, arrears: {}, logs: {}, formTokens: {}, formSubs: {}, formLookup: {}, formConfig: {}, issues: {}, surveys: {}, surveyAns: {}, surveyAllow: {}, mtg: {}, mtgAllow: {} };
 const CHECK = { unchecked: "未確認", has: "未入金あり", none: "未入金なし", exempt: "対象外" }; // 対象外：運営・スタッフ・HAYATOなど、聞き取りが必要ない人
 const ARR_ST = { unpaid: "未入金", settled: "精算済み" };
 const EVID = { line: "LINE", mail: "メール", apply: "買取依頼書・買取申請", form: "回答フォーム", slip: "納品書・発送伝票", bank: "振込・取引明細", photo: "写真・スクショ", other: "その他" };
@@ -514,7 +519,7 @@ async function loadAll() {
   if (DEMO) return;
   const d = await db("GET", "") || {};
   shadow = JSON.parse(JSON.stringify(d)); // 変更履歴用：最後に保存された状態
-  state.members = d.members || {}; state.meetings = d.meetings || {}; state.payments = d.payments || {}; state.arrears = d.arrears || {}; state.logs = d.logs || {}; state.formTokens = d.formTokens || {}; state.formSubs = d.formSubs || {}; state.formConfig = d.formConfig || {}; state.issues = d.issues || {}; state.surveys = d.surveys || {}; state.surveyAns = d.surveyAns || {}; state.surveyAllow = d.surveyAllow || {};
+  state.members = d.members || {}; state.meetings = d.meetings || {}; state.payments = d.payments || {}; state.arrears = d.arrears || {}; state.logs = d.logs || {}; state.formTokens = d.formTokens || {}; state.formSubs = d.formSubs || {}; state.formConfig = d.formConfig || {}; state.issues = d.issues || {}; state.surveys = d.surveys || {}; state.surveyAns = d.surveyAns || {}; state.surveyAllow = d.surveyAllow || {}; state.mtg = d.mtg || {}; state.mtgAllow = d.mtgAllow || {};
 }
 
 /* ---------- 計算 ---------- */
@@ -581,7 +586,7 @@ function openRow(id, anchor) { go("detail", id); if (anchor) setTimeout(() => do
 function go(tab, id) {
   ui.tab = tab; if (id) ui.detailId = id;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === (tab === "detail" ? "members" : tab)));
-  ["home", "members", "detail", "pay", "arrears", "issues", "surveys"].forEach(t => $("v-" + t).classList.toggle("hidden", t !== tab));
+  ["home", "members", "detail", "pay", "arrears", "issues", "surveys", "mtg"].forEach(t => $("v-" + t).classList.toggle("hidden", t !== tab));
   render(); window.scrollTo(0, 0);
 }
 function render() {
@@ -592,6 +597,7 @@ function render() {
   if (ui.tab === "arrears") renderArrears();
   if (ui.tab === "issues") renderIssues();
   if (ui.tab === "surveys") renderSurveys();
+  if (ui.tab === "mtg") renderMtg();
 }
 
 /* ---------- ページ見出しバー ---------- */
@@ -799,7 +805,7 @@ function openNext(id) {
     <div class="mact">${m.nextMtg ? `<button class="btn danger" style="margin-right:auto" onclick="saveNext('${id}', true)">予定を消す</button>` : ""}<button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveNext('${id}')">保存</button></div>`);
 }
 async function saveNext(id, clear) {
-  const d = clear ? "" : $("nxDate").value, patch = { nextMtg: d, nextMtgTime: d ? $("nxTime").value : "" };
+  const d = clear ? "" : $("nxDate").value, patch = { nextMtg: d, nextMtgTime: d ? $("nxTime").value : "", nextMtgHost: "", nextMtgSrc: "" };
   if (!clear && !d) { alert("日付を入力してください"); return; }
   Object.assign(state.members[id], patch); closeModal(); render(); toast(clear ? "予定を消しました" : "次回ミーティングを保存しました");
   await save("PATCH", `members/${id}`, patch);
@@ -842,7 +848,7 @@ function renderDetail() {
         h.forEach((x, i) => seg.push(`${ymLabel(x.from)}〜${h[i + 1] ? ymLabel(prevYM(h[i + 1].from)) : ""}：${Number(x.fee).toLocaleString()}円`));
         return `<div class="meta">${seg.join("　→　")}</div>`; })()}</dd>
       ${(() => { const y = Number(curYM().slice(0, 4)), t = yearSums({ id, ...m }, y); return `<dt>${y}年の支払い</dt><dd>${t.paid.toLocaleString()}円${t.due ? `　<span class="red">未払い ${t.due.toLocaleString()}円</span>` : ""}</dd>`; })()}`}
-      <dt>次回MTG</dt><dd><b>${nextLabel(m, true)}</b>　<button class="btn sm" onclick="openNext('${id}')">${m.nextMtg ? "変更" : "予定を入れる"}</button></dd>
+      <dt>次回MTG</dt><dd><b>${nextLabel(m, true)}</b>${m.nextMtg && m.nextMtgHost && OWNERS[m.nextMtgHost] ? `<span class="meta">（担当：${OWNERS[m.nextMtgHost]}）</span>` : ""}${m.nextMtgSrc ? ` <span class="tag t-green">予約フォーム</span>` : ""}　<button class="btn sm" onclick="openNext('${id}')">${m.nextMtg ? "変更" : "予定を入れる"}</button></dd>
       ${m.email ? `<dt>メール</dt><dd><a href="mailto:${esc(m.email)}">${esc(m.email)}</a></dd>` : ""}
       ${m.phone ? `<dt>電話番号</dt><dd><a href="tel:${esc(m.phone)}">${esc(m.phone)}</a></dd>` : ""}
       ${m.contact ? `<dt>LINE名など</dt><dd>${esc(m.contact)}</dd>` : ""}
@@ -1612,7 +1618,7 @@ function applyShadow(method, path, body) {
   if (method === "PUT") return setIn(shadow, path, body);
   if (method === "PATCH") Object.entries(body || {}).forEach(([k, v]) => setIn(shadow, `${path}/${k}`, v));
 }
-const AUD_SKIP = ["formLookup", "formTokens", "surveyAllow", "surveyAns"], AUD_IGNORE = ["updatedAt", "createdAt", "at", "stAt", "processedAt", "by", "processedBy", "formToken", "progressAt"];
+const AUD_SKIP = ["formLookup", "formTokens", "surveyAllow", "surveyAns", "mtg", "mtgAllow"], AUD_IGNORE = ["updatedAt", "createdAt", "at", "stAt", "processedAt", "by", "processedBy", "formToken", "progressAt"];
 function flat(v, pre, out, depth = 0) {
   if (v && typeof v === "object" && !Array.isArray(v) && depth < 4) { Object.entries(v).forEach(([k, x]) => flat(x, pre ? `${pre}/${k}` : k, out, depth + 1)); if (!Object.keys(v).length && pre) out[pre] = null; }
   else out[pre] = Array.isArray(v) ? v.join("・") : v;
@@ -1938,6 +1944,135 @@ function delSurvey(id) {
   });
 }
 
+/* ---------- MTG予約（会員が予約フォームで枠を選ぶ） ---------- */
+// mtg/{YYYY-MM}/cfg: {open, deadline, includeLeaving, message} / slots/{id}: {start:"YYYY-MM-DDTHH:MM", host}
+// book/{slot}: 会員のtoken（運営だけが読める） / taken/{slot}: true（会員も読める） / pick/{token}: slot or "none" / note/{token}: {text, at}
+const MTG_URL = mk => location.origin + location.pathname.replace(/[^/]*\.html$/, "").replace(/\/?$/, "/") + "mtg.html?m=" + mk;
+const ymNext = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const mtgOf = mk => state.mtg[mk] || {};
+const slotsOf = mk => Object.entries(mtgOf(mk).slots || {}).map(([sid, x]) => ({ sid, ...x })).sort((a, b) => (a.start || "").localeCompare(b.start || ""));
+const hhmm1 = t => { const [h, m] = t.split(":").map(Number); return `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`; };
+const slotLabel = sl => { const [d, t] = sl.start.split("T"); return `${fmtDY(d)} ${t}〜${hhmm1(t)}`; };
+const memByToken = t => { const id = state.formTokens[t]?.memberId; return id && state.members[id] ? { id, ...state.members[id] } : null; };
+function mtgTargets(mk) { // 予約できる会員（URLの鍵）
+  const cfg = mtgOf(mk).cfg || {};
+  return membersArr().filter(m => !isSub(m) && !m.noFee && m.formToken && ((m.status || "active") === "active" || (cfg.includeLeaving && m.status === "leaving"))).sort(byNo);
+}
+async function syncMtgAllow(mk) {
+  await ensureTokens(); if (!Object.keys(state.formLookup || {}).length) await ensureLookup();
+  const allow = {}; mtgTargets(mk).forEach(m => allow[m.formToken] = true);
+  state.mtgAllow[mk] = allow; await save("PUT", `mtgAllow/${mk}`, allow);
+}
+async function syncMtgToMembers() { // 予約された枠を、会員の「次回MTG」に反映する
+  const today = todayStr(), want = {};
+  Object.entries(state.mtg || {}).forEach(([mk, o]) => Object.entries(o.pick || {}).forEach(([t, sid]) => {
+    const sl = o.slots?.[sid], mid = state.formTokens[t]?.memberId; if (sid === "none" || !sl || !mid || o.book?.[sid] !== t) return;
+    const [d, tm] = sl.start.split("T"); if (d < today) return;
+    if (!want[mid] || d < want[mid].nextMtg) want[mid] = { nextMtg: d, nextMtgTime: tm, nextMtgHost: sl.host || "", nextMtgSrc: `${mk}/${sid}` };
+  }));
+  const patches = {};
+  membersArr().forEach(m => { const w = want[m.id];
+    if (w) { if (["nextMtg", "nextMtgTime", "nextMtgHost", "nextMtgSrc"].some(k => (m[k] || "") !== w[k])) patches[m.id] = w; }
+    else if (m.nextMtgSrc) patches[m.id] = { nextMtg: "", nextMtgTime: "", nextMtgHost: "", nextMtgSrc: "" };
+  });
+  for (const [id, p] of Object.entries(patches)) { Object.assign(state.members[id], p); await save("PATCH", `members/${id}`, p); }
+  return Object.keys(patches).length;
+}
+function renderMtg() {
+  const months = [...new Set([curYM(), ymNext(), ...Object.keys(state.mtg || {})])].sort();
+  const mk = ui.mtgMonth && months.includes(ui.mtgMonth) ? ui.mtgMonth : (new Date().getDate() >= 15 ? ymNext() : curYM()); ui.mtgMonth = mk;
+  const o = mtgOf(mk), cfg = o.cfg || {}, slots = slotsOf(mk), tg = mtgTargets(mk), allow = state.mtgAllow?.[mk] || {};
+  const booked = slots.filter(s => o.book?.[s.sid]), picks = o.pick || {};
+  const done = tg.filter(m => picks[m.formToken] && picks[m.formToken] !== "none"), none = tg.filter(m => picks[m.formToken] === "none"), not = tg.filter(m => !picks[m.formToken]);
+  const free = slots.filter(s => !o.book?.[s.sid] && s.start.slice(0, 10) >= todayStr());
+  const byDate = {}; slots.forEach(s => (byDate[s.start.slice(0, 10)] = byDate[s.start.slice(0, 10)] || []).push(s));
+  const memOpts = tg.filter(m => !picks[m.formToken] || picks[m.formToken] === "none").map(m => `<option value="${m.id}">${esc((m.salonNo ? m.salonNo + " " : "") + (m.nick || m.name))}</option>`).join("");
+  const hostSel = s => `<select class="mhost" onchange="setSlotHost('${mk}','${s.sid}',this.value)"><option value="">担当未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}" ${s.host === k ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+  const [y, mo] = mk.split("-");
+  $("v-mtg").innerHTML = pbar("MTG予約", `<select onchange="ui.mtgMonth=this.value;renderMtg()" style="width:auto;background:#fff;color:#1d1d1b;border-radius:8px;padding:6px 10px">${months.map(x => `<option value="${x}" ${x === mk ? "selected" : ""}>${Number(x.slice(0, 4))}年${Number(x.slice(5))}月</option>`).join("")}</select><button class="btn gold" onclick="openMtgLinks('${mk}')">送るURL・案内文</button>`) + `
+  <p class="hint" style="margin:0 0 12px">運営がミーティングできる枠を入れて、会員に共通のURLを送ると、会員が空いている枠から1つ選びます（1枠1人・1時間）。予約された日時は、その会員の「次回MTG」に自動で入ります。</p>
+  <div class="grid3" style="margin-bottom:14px">
+    <div class="card stat sclick" onclick="ui.mtgTab='not';renderMtg()"><div class="hint">予約済み</div><div class="num">${done.length}<small> / ${tg.length}人</small></div>${not.length ? `<div class="meta red">未回答 ${not.length}人</div>` : ""}${none.length ? `<div class="meta" style="color:#a8661c">都合が合わない ${none.length}人</div>` : ""}</div>
+    <div class="card stat"><div class="hint">枠</div><div class="num">${slots.length}<small> 枠</small></div><div class="meta">空き ${free.length}枠・予約済み ${booked.length}枠</div></div>
+    <div class="card stat"><div class="hint">受付</div><div class="num" style="font-size:20px">${cfg.open ? "受付中" : "受付前・停止中"}</div>
+      <button class="btn sm ${cfg.open ? "" : "pri"}" style="margin-top:6px" onclick="toggleMtgOpen('${mk}')">${cfg.open ? "受付を止める" : "受付を始める"}</button>
+      <label class="chk" style="color:inherit;font-size:13px;margin:6px 0 0"><input type="checkbox" ${cfg.includeLeaving ? "checked" : ""} onchange="setMtgCfg('${mk}',{includeLeaving:this.checked})">退会予定の人も予約できる</label></div>
+  </div>
+  <div class="mtggrid">
+    <div>
+      <div class="card"><h3>枠を追加（${Number(mo)}月）</h3>
+        <div class="f2"><div class="f"><label>日付</label><input type="date" id="msDate" min="${mk}-01" max="${mk}-31"></div><div class="f"><label>担当</label><select id="msHost"><option value="">担当未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div></div>
+        <div class="f"><label>開始時刻（複数あるときは空白や改行で区切ります。1枠1時間）</label><input id="msTimes" placeholder="例：19:00 20:00 21:00"></div>
+        <button class="btn pri sm" onclick="addSlots('${mk}')">枠を追加</button></div>
+      <div class="card"><h3>枠の一覧<span class="cnt">${slots.length}</span></h3>
+        ${slots.length ? Object.entries(byDate).map(([d, ss]) => `<div class="iss-sec" style="margin-top:10px">${fmtDY(d)}</div>${ss.map(s => { const t = o.book?.[s.sid], m = t && memByToken(t), past = d < todayStr();
+          return `<div class="slotrow ${t ? "on" : ""} ${past ? "past" : ""}"><b class="st">${s.start.slice(11)}〜${hhmm1(s.start.slice(11))}</b>${hostSel(s)}
+            <span class="grow">${t ? `<a href="javascript:void 0" onclick="go('detail','${m?.id}')"><b>${esc(m ? svName(m) : "（不明な会員）")}</b></a>` : past ? `<span class="meta">空き（過ぎた枠）</span>` : `<select onchange="if(this.value)assignSlot('${mk}','${s.sid}',this.value)"><option value="">空き（会員を入れる）</option>${memOpts}</select>`}</span>
+            ${t ? `<button class="btn sm" onclick="releaseSlot('${mk}','${s.sid}')">予約を取り消す</button>` : `<button class="btn sm danger" onclick="delSlot('${mk}','${s.sid}')">削除</button>`}</div>`; }).join("")}`).join("") : `<div class="empty">まだ枠がありません。上の「枠を追加」から入れてください。</div>`}</div>
+    </div>
+    <div>
+      <div class="card"><div class="dhead" style="margin-bottom:6px"><h3 style="margin:0">未回答<span class="cnt">${not.length}</span></h3>${not.length ? `<button class="btn sm" style="margin-left:auto" onclick="copyText(mtgNotText('${mk}'),this)">名前をコピー</button>` : ""}</div>
+        ${not.length ? not.map(m => `<div class="row" style="padding:5px 0"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${m.id}')">${esc(svName(m))}</a></div></div>`).join("") : `<div class="empty" style="padding:6px 0">全員が回答しました</div>`}</div>
+      <div class="card"><h3>都合が合わない<span class="cnt">${none.length}</span></h3><p class="hint" style="margin:0 0 6px">個別に日程を調整してください。決まったら、左の枠に会員を入れると予約になります。</p>
+        ${none.length ? none.map(m => `<div class="row" style="padding:5px 0;align-items:flex-start"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${m.id}')">${esc(svName(m))}</a>${o.note?.[m.formToken]?.text ? `<div class="meta" style="white-space:pre-wrap">${esc(o.note[m.formToken].text)}</div>` : ""}</div></div>`).join("") : `<div class="empty" style="padding:6px 0">なし</div>`}</div>
+      <div class="card"><h3>予約済み<span class="cnt">${done.length}</span></h3>
+        ${done.map(m => { const s = o.slots?.[picks[m.formToken]]; return `<div class="row" style="padding:5px 0"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${m.id}')">${esc(svName(m))}</a></div><span class="meta">${s ? slotLabel(s) : ""}${s?.host && OWNERS[s.host] ? "・" + OWNERS[s.host] : ""}</span></div>`; }).join("") || `<div class="empty" style="padding:6px 0">まだいません</div>`}</div>
+    </div>
+  </div>`;
+}
+const mtgNotText = mk => { const p = mtgOf(mk).pick || {}; return mtgTargets(mk).filter(m => !p[m.formToken]).map(m => svName(m)).join("\n"); };
+function ensureMtg(mk) { state.mtg[mk] = state.mtg[mk] || {}; ["cfg", "slots", "book", "taken", "pick", "note"].forEach(k => state.mtg[mk][k] = state.mtg[mk][k] || {}); return state.mtg[mk]; }
+async function setMtgCfg(mk, patch) { const o = ensureMtg(mk); Object.assign(o.cfg, patch); render(); await save("PATCH", `mtg/${mk}/cfg`, patch); if ("includeLeaving" in patch) { await syncMtgAllow(mk); render(); } }
+async function toggleMtgOpen(mk) {
+  const o = ensureMtg(mk), open = !o.cfg.open;
+  if (open && !slotsOf(mk).length) { alert("先に枠を追加してください"); return; }
+  o.cfg.open = open; render(); toast(open ? "受付を始めました" : "受付を止めました");
+  if (open) await syncMtgAllow(mk);
+  await save("PATCH", `mtg/${mk}/cfg`, { open });
+}
+async function addSlots(mk) {
+  const d = $("msDate").value, host = $("msHost").value, times = $("msTimes").value.replace(/[：]/g, ":").replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).split(/[\s,、，]+/).filter(Boolean);
+  if (!d || !d.startsWith(mk)) { alert(`${Number(mk.slice(5))}月の日付を選んでください`); return; }
+  const ok = times.map(t => { const m = t.match(/^(\d{1,2})(?::(\d{2}))?$/); return m && +m[1] < 23 ? `${m[1].padStart(2, "0")}:${m[2] || "00"}` : null; });
+  if (!times.length || ok.includes(null)) { alert("開始時刻を「19:00」のように入れてください（複数は空白で区切ります）"); return; }
+  const o = ensureMtg(mk), exist = new Set(slotsOf(mk).map(s => s.start)), add = {};
+  ok.forEach(t => { const start = `${d}T${t}`; if (!exist.has(start)) add[uid() + t.replace(":", "")] = { start, host }; });
+  if (!Object.keys(add).length) { alert("同じ日時の枠がすでにあります"); return; }
+  Object.assign(o.slots, add); ui.msKeep = { d, host }; render(); toast(`${Object.keys(add).length}枠を追加しました`);
+  $("msDate").value = d; $("msHost").value = host;
+  await save("PATCH", `mtg/${mk}/slots`, add);
+}
+async function setSlotHost(mk, sid, host) { state.mtg[mk].slots[sid].host = host; await save("PATCH", `mtg/${mk}/slots/${sid}`, { host }); await syncMtgToMembers(); render(); }
+function delSlot(mk, sid) {
+  confirmBox(`${slotLabel(state.mtg[mk].slots[sid])} の枠を削除しますか？`, async () => { delete state.mtg[mk].slots[sid]; render(); await save("DELETE", `mtg/${mk}/slots/${sid}`); });
+}
+async function assignSlot(mk, sid, mid) { // 個別に調整した会員を枠に入れる
+  await ensureTokens(); const o = ensureMtg(mk), t = state.members[mid].formToken, old = o.pick[t], patch = {};
+  if (o.book[sid]) { alert("この枠はすでに予約されています"); render(); return; }
+  if (old && old !== "none" && o.book[old] === t) { patch[`book/${old}`] = null; patch[`taken/${old}`] = null; delete o.book[old]; delete o.taken[old]; }
+  patch[`book/${sid}`] = t; patch[`taken/${sid}`] = true; patch[`pick/${t}`] = sid; o.book[sid] = t; o.taken[sid] = true; o.pick[t] = sid;
+  render(); toast("予約を入れました");
+  await save("PATCH", `mtg/${mk}`, patch); await syncMtgToMembers(); render();
+}
+function releaseSlot(mk, sid) {
+  const o = ensureMtg(mk), t = o.book[sid], m = memByToken(t);
+  confirmBox(`${m ? svName(m) : ""}さんの ${slotLabel(o.slots[sid])} の予約を取り消しますか？（会員は未回答に戻ります）`, async () => {
+    const patch = { [`book/${sid}`]: null, [`taken/${sid}`]: null }; delete o.book[sid]; delete o.taken[sid];
+    if (o.pick[t] === sid) { patch[`pick/${t}`] = null; delete o.pick[t]; }
+    render(); toast("取り消しました"); await save("PATCH", `mtg/${mk}`, patch); await syncMtgToMembers(); render();
+  });
+}
+function openMtgLinks(mk) {
+  const o = ensureMtg(mk), url = MTG_URL(mk), mo = Number(mk.slice(5));
+  const msg = `【${mo}月の個別ミーティングのご予約】\nお疲れ様です。\n${mo}月の個別ミーティングのご予約を、下記のURLよりお願いいたします。\n${url}\n\nURLを開くと電話番号の入力画面が表示されます。\nGILDにご登録の電話番号をご入力ください。\nご都合の良い日時を1つお選びください（1回1時間です）。\nご都合の合う日時がない場合は、その旨をご回答ください。\nご予約の変更・キャンセルは、ミーティングの前日まで同じURLから行っていただけます。\n\nGILD運営一同`;
+  modal(`<h3>送るURL・案内文 — ${Number(mk.slice(0, 4))}年${mo}月のMTG予約</h3>
+    ${o.cfg.open ? "" : `<p class="hint" style="color:#a8661c">まだ受付を始めていません。送る前に「受付を始める」を押してください。</p>`}
+    <div class="f"><label>共通のURL（全員に同じURLを送れます）</label><div style="display:flex;gap:6px"><input value="${esc(url)}" readonly onclick="this.select()"><button class="btn sm" style="white-space:nowrap;flex-shrink:0" onclick="copyText('${url}',this)">URLをコピー</button></div></div>
+    <div class="f"><label>案内文（直して「保存」すると、次に開いたときもこの文が出ます）</label><textarea id="mtgMsg" style="min-height:260px">${esc(o.cfg.message || msg)}</textarea></div>
+    <div class="mact"><button class="btn" onclick="closeModal()">閉じる</button><button class="btn pri" onclick="saveMtgMsg('${mk}',this)">保存してコピー</button></div>`);
+}
+async function saveMtgMsg(mk, btn) { const t = $("mtgMsg").value; copyText(t, btn); state.mtg[mk].cfg.message = t; await save("PATCH", `mtg/${mk}/cfg`, { message: t }); }
+
 /* ---------- モーダル ---------- */
 function modal(html) { $("modalRoot").innerHTML = `<div class="ov" onclick="if(event.target===this)closeModal()"><div class="modal">${html}</div></div>`; }
 function closeModal() { $("modalRoot").innerHTML = ""; }
@@ -2230,6 +2365,7 @@ async function startApp() {
   $("userEmail").textContent = DEMO ? "デモ" : auth.email;
   if (DEMO) { $("demoBar").classList.remove("hidden"); demoData(); demoIssues(); shadow = JSON.parse(JSON.stringify(state)); }
   else { try { await loadAll(); } catch (e) { alert("データの読み込みに失敗しました: " + e.message); } }
+  try { await syncMtgToMembers(); } catch (e) {}
   let back = null;
   try { back = JSON.parse(sessionStorage.getItem("gildUi") || "null"); sessionStorage.removeItem("gildUi"); } catch (e) {}
   if (location.search) history.replaceState(null, "", location.pathname);
