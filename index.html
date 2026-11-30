@@ -2263,7 +2263,11 @@ function openMember(id) {
     <div id="feeWrap">
     <label class="chk" style="color:inherit;font-size:14px;margin:0 0 8px"><input type="checkbox" id="fLec" ${m.lecturer ? "checked" : ""} onchange="$('lecWrap').classList.toggle('hidden', !this.checked)">講師（月額はいただかず、運営から講師料を支払う）</label>
     <div id="lecWrap" class="f2 ${m.lecturer ? "" : "hidden"}"><div class="f"><label>講師料（円／月）</label><input id="fLecPay" type="number" inputmode="numeric" value="${esc(m.lecturerPay ?? 30000)}"></div>
-      <div class="f"><label>何月分から講師か（空欄＝入会したときから）</label><input id="fLecFrom" type="month" value="${esc(m.lecturerFrom || "")}"></div></div>
+      <div class="f"><label>何月分から講師か</label><select id="fLecFrom">${(() => { const cur = m.lecturerFrom || "", start = m.joinDate ? ym(m.joinDate) : "2025-01", out = [];
+        const d = new Date(Number(start.slice(0, 4)), Number(start.slice(5)) - 1, 1), end = new Date(); end.setMonth(end.getMonth() + 12);
+        for (; d <= end; d.setMonth(d.getMonth() + 1)) out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+        if (cur && !out.includes(cur)) out.unshift(cur);
+        return `<option value="">入会したときから</option>` + out.map(k => `<option value="${k}" ${k === cur ? "selected" : ""}>${ymLabel(k)}分から</option>`).join(""); })()}</select></div></div>
     <div class="f2"><div class="f"><label>入会金（円）</label><input id="fEntry" type="number" inputmode="numeric" value="${esc(m.entryFee)}"></div>
     <div class="f"><label>月額（円）<span class="meta">　変更履歴がある場合は、最初の変更より前の金額</span></label><input id="fFee" type="number" inputmode="numeric" value="${esc(m.fee)}"></div></div>
     <div class="f"><label>月額の変更履歴（何月分から、いくらに変わったか）</label>
