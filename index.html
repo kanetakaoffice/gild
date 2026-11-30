@@ -368,7 +368,7 @@ const LEAVE_CHECKS = { date: "退会日を確定した", pay: "月額などの�
 const leaveDone = m => Object.keys(LEAVE_CHECKS).filter(k => m.leaveChecks?.[k]).length;
 const stTag = st => st && st !== "active" ? ` <span class="tag ${st === "leaving" ? "t-orange" : "t-gray"}">${STATUS[st]}</span>` : "";
 
-let state = { members: {}, meetings: {}, payments: {}, arrears: {}, logs: {}, formTokens: {}, formSubs: {}, formLookup: {}, formConfig: {}, issues: {}, surveys: {}, surveyAns: {}, surveyAllow: {}, mtg: {}, mtgAllow: {}, mtgTpl: "" };
+let state = { members: {}, meetings: {}, payments: {}, arrears: {}, logs: {}, formTokens: {}, formSubs: {}, formLookup: {}, formConfig: {}, issues: {}, surveys: {}, surveyAns: {}, surveyAllow: {}, mtg: {}, mtgAllow: {}, mtgTpl: "", mtgPattern: [] };
 const CHECK = { unchecked: "未確認", has: "未入金あり", none: "未入金なし", exempt: "対象外" }; // 対象外：運営・スタッフ・HAYATOなど、聞き取りが必要ない人
 const ARR_ST = { unpaid: "未入金", settled: "精算済み" };
 const EVID = { line: "LINE", mail: "メール", apply: "買取依頼書・買取申請", form: "回答フォーム", slip: "納品書・発送伝票", bank: "振込・取引明細", photo: "写真・スクショ", other: "その他" };
@@ -519,7 +519,7 @@ async function loadAll() {
   if (DEMO) return;
   const d = await db("GET", "") || {};
   shadow = JSON.parse(JSON.stringify(d)); // 変更履歴用：最後に保存された状態
-  state.members = d.members || {}; state.meetings = d.meetings || {}; state.payments = d.payments || {}; state.arrears = d.arrears || {}; state.logs = d.logs || {}; state.formTokens = d.formTokens || {}; state.formSubs = d.formSubs || {}; state.formConfig = d.formConfig || {}; state.issues = d.issues || {}; state.surveys = d.surveys || {}; state.surveyAns = d.surveyAns || {}; state.surveyAllow = d.surveyAllow || {}; state.mtg = d.mtg || {}; state.mtgAllow = d.mtgAllow || {}; state.mtgTpl = d.mtgTpl || "";
+  state.members = d.members || {}; state.meetings = d.meetings || {}; state.payments = d.payments || {}; state.arrears = d.arrears || {}; state.logs = d.logs || {}; state.formTokens = d.formTokens || {}; state.formSubs = d.formSubs || {}; state.formConfig = d.formConfig || {}; state.issues = d.issues || {}; state.surveys = d.surveys || {}; state.surveyAns = d.surveyAns || {}; state.surveyAllow = d.surveyAllow || {}; state.mtg = d.mtg || {}; state.mtgAllow = d.mtgAllow || {}; state.mtgTpl = d.mtgTpl || ""; state.mtgPattern = Array.isArray(d.mtgPattern) ? d.mtgPattern.filter(Boolean) : Object.values(d.mtgPattern || {});
 }
 
 /* ---------- 計算 ---------- */
@@ -1950,6 +1950,9 @@ function delSurvey(id) {
 const MTG_URL = mk => location.origin + location.pathname.replace(/[^/]*\.html$/, "").replace(/\/?$/, "/") + "mtg.html?m=" + mk;
 const ymNext = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 const mtgOf = mk => state.mtg[mk] || {};
+const GREET = ["", "新年あけましておめでとうございます。本年もよろしくお願いいたします。", "寒い日が続いておりますが、いかがお過ごしでしょうか。", "少しずつ春の気配を感じる季節となりました。", "新年度が始まり、慌ただしい時期かと存じます。", "新緑のさわやかな季節となりました。", "梅雨に入り、すっきりしない天気が続いております。",
+  "暑い日が続いておりますが、体調など崩されていませんか。", "厳しい暑さが続いておりますが、いかがお過ごしでしょうか。", "朝晩は少しずつ過ごしやすくなってまいりました。", "秋も深まり、過ごしやすい季節となりました。", "朝晩の冷え込みが厳しくなってまいりました。", "今年も残りわずかとなりました。"];
+const WDN = "日月火水木金土";
 const slotsOf = mk => Object.entries(mtgOf(mk).slots || {}).map(([sid, x]) => ({ sid, ...x })).sort((a, b) => (a.start || "").localeCompare(b.start || ""));
 const hhmm1 = t => { const [h, m] = t.split(":").map(Number); return `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`; };
 const slotLabel = sl => { const [d, t] = sl.start.split("T"); return `${fmtDY(d)} ${t}〜${hhmm1(t)}`; };
@@ -2000,7 +2003,11 @@ function renderMtg() {
   </div>
   <div class="mtggrid">
     <div>
-      <div class="card"><h3>枠を追加（${Number(mo)}月）</h3>
+      <div class="card"><div class="dhead" style="margin-bottom:6px"><h3 style="margin:0">いつもの枠</h3><button class="btn sm" style="margin-left:auto" onclick="openPattern()">編集</button></div>
+        ${state.mtgPattern.length ? `<div class="meta" style="margin-bottom:8px">${[...state.mtgPattern].sort((a, b) => ((a.dow + 6) % 7) - ((b.dow + 6) % 7) || a.time.localeCompare(b.time)).map(p => `${WDN[p.dow]}曜 ${p.time}${p.host && OWNERS[p.host] ? "（" + OWNERS[p.host] + "）" : ""}`).join("　")}</div>
+          <div class="f2" style="align-items:end"><div class="f" style="margin:0"><label>作らない日（日にちを空白で区切る。例：29 30 31）</label><input id="ptSkip" placeholder="なければ空欄" value="${esc(ui.ptSkip || "")}" oninput="ui.ptSkip=this.value"></div><button class="btn gold" onclick="applyPattern('${mk}')">いつもの枠で${Number(mo)}月の枠を作る</button></div>`
+        : `<p class="hint" style="margin:0">毎月同じ曜日・時刻・担当の枠を登録しておくと、ボタン1つでその月の枠をまとめて作れます。「編集」から登録してください。</p>`}</div>
+      <div class="card"><h3>枠を1つずつ追加（${Number(mo)}月）</h3>
         <div class="f2"><div class="f"><label>日付</label><input type="date" id="msDate" min="${mk}-01" max="${mk}-31"></div><div class="f"><label>担当</label><select id="msHost"><option value="">担当未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div></div>
         <div class="f"><label>開始時刻（複数あるときは空白や改行で区切ります。1枠1時間）</label><input id="msTimes" placeholder="例：19:00 20:00 21:00"></div>
         <button class="btn pri sm" onclick="addSlots('${mk}')">枠を追加</button></div>
@@ -2042,6 +2049,41 @@ async function addSlots(mk) {
   $("msDate").value = d; $("msHost").value = host;
   await save("PATCH", `mtg/${mk}/slots`, add);
 }
+let ptDraft = [];
+function openPattern() { ptDraft = JSON.parse(JSON.stringify(state.mtgPattern || [])); if (!ptDraft.length) ptDraft.push({ dow: 2, time: "20:00", host: "" }); renderPattern(); }
+function ptSync() { ptDraft = ptDraft.map((p, i) => ({ dow: Number($("ptD" + i).value), time: $("ptT" + i).value, host: $("ptH" + i).value })); }
+function ptRow(i, act) { ptSync(); if (act === "del") ptDraft.splice(i, 1); else ptDraft.push({ ...(ptDraft[ptDraft.length - 1] || { dow: 2, time: "20:00", host: "" }) }); renderPattern(); }
+function renderPattern() {
+  modal(`<h3>いつもの枠</h3><p class="hint">毎月、同じ曜日・時刻・担当で入れる枠を登録します（1枠1時間）。各代表の都合のいい曜日を入れてください。月曜・金曜など入れない曜日は、登録しなければ枠は作られません。</p>
+    ${ptDraft.map((p, i) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+      <select id="ptD${i}" style="width:auto">${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}" ${p.dow === d ? "selected" : ""}>${WDN[d]}曜</option>`).join("")}</select>
+      <input id="ptT${i}" type="time" value="${esc(p.time)}" style="width:auto">
+      <select id="ptH${i}" style="width:auto"><option value="">担当未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}" ${p.host === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <button class="btn sm danger" onclick="ptRow(${i},'del')">削除</button></div>`).join("")}
+    <button class="btn sm" onclick="ptRow(0,'add')">＋ 行を追加</button>
+    <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="savePattern()">保存</button></div>`);
+}
+async function savePattern() {
+  ptSync(); const l = ptDraft.filter(p => /^\d{2}:\d{2}$/.test(p.time));
+  if (l.length !== ptDraft.length) { alert("時刻を入れてください"); return; }
+  state.mtgPattern = l; closeModal(); render(); toast("いつもの枠を保存しました");
+  await save("PUT", "mtgPattern", l.length ? l : null);
+}
+async function applyPattern(mk) {
+  const [y, m] = mk.split("-").map(Number), last = new Date(y, m, 0).getDate(), today = todayStr();
+  const skip = new Set(($("ptSkip").value || "").replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).split(/[^\d]+/).filter(Boolean).map(Number));
+  const exist = new Set(slotsOf(mk).map(s => s.start)), add = {};
+  for (let d = 1; d <= last; d++) {
+    const ds = `${mk}-${String(d).padStart(2, "0")}`, dow = new Date(y, m - 1, d).getDay();
+    if (ds <= today || skip.has(d)) continue;
+    state.mtgPattern.filter(p => p.dow === dow).forEach(p => { const start = `${ds}T${p.time}`; if (!exist.has(start)) { add[uid() + p.time.replace(":", "")] = { start, host: p.host || "" }; exist.add(start); } });
+  }
+  const n = Object.keys(add).length;
+  if (!n) { alert("新しく作る枠はありません（すでに作ってあるか、今日より後の該当する日がありません）"); return; }
+  confirmBox(`いつもの枠で、${m}月の枠を${n}枠作ります。${skip.size ? `\n作らない日：${[...skip].sort((a, b) => a - b).map(x => x + "日").join("・")}` : ""}\n作ったあとで、都合の悪い枠は1つずつ削除できます。`, async () => {
+    Object.assign(ensureMtg(mk).slots, add); render(); toast(`${n}枠を作りました`); await save("PATCH", `mtg/${mk}/slots`, add);
+  });
+}
 async function setSlotHost(mk, sid, host) { state.mtg[mk].slots[sid].host = host; await save("PATCH", `mtg/${mk}/slots/${sid}`, { host }); await syncMtgToMembers(); render(); }
 function delSlot(mk, sid) {
   confirmBox(`${slotLabel(state.mtg[mk].slots[sid])} の枠を削除しますか？`, async () => { delete state.mtg[mk].slots[sid]; render(); await save("DELETE", `mtg/${mk}/slots/${sid}`); });
@@ -2064,17 +2106,17 @@ function releaseSlot(mk, sid) {
 }
 function openMtgLinks(mk) {
   const o = ensureMtg(mk), url = MTG_URL(mk), mo = Number(mk.slice(5));
-  const msg = `【${mo}月の個別ミーティングのご予約】\nお疲れ様です。\n${mo}月の個別ミーティングのご予約を、下記のURLよりお願いいたします。\n${url}\n\nURLを開くと電話番号の入力画面が表示されます。\nGILDにご登録の電話番号をご入力ください。\nご都合の良い日時を1つお選びください（1回1時間です）。\nご都合の合う日時がない場合は、その旨をご回答ください。\nご予約の変更・キャンセルは、ミーティングの前日まで同じURLから行っていただけます。\n\nGILD運営一同`;
+  const msg = `【🗓️${mo}月の個別ミーティングのご予約】\nお疲れ様です。\n${GREET[mo]}\n${mo}月の個別ミーティングのご予約を、下記のURLよりお願いいたします。\n${url}\n\nURLを開くと電話番号の入力画面が表示されます。\nGILDにご登録の電話番号をご入力ください。\nご都合の良い日時を1つお選びください（1回1時間です）。\nご都合の合う日時がない場合は、その旨をご回答ください。\nご予約の変更・キャンセルは、ミーティングの前日まで同じURLから行っていただけます。\n\nGILD運営一同`;
   modal(`<h3>送るURL・案内文 — ${Number(mk.slice(0, 4))}年${mo}月のMTG予約</h3>
     ${o.cfg.open ? "" : `<p class="hint" style="color:#a8661c">まだ受付を始めていません。送る前に「受付を始める」を押してください。</p>`}
     <div class="f"><label>共通のURL（全員に同じURLを送れます）</label><div style="display:flex;gap:6px"><input value="${esc(url)}" readonly onclick="this.select()"><button class="btn sm" style="white-space:nowrap;flex-shrink:0" onclick="copyText('${url}',this)">URLをコピー</button></div></div>
-    <div class="f"><label>案内文（直して「保存」すると、次に開いたときもこの文が出ます）</label><textarea id="mtgMsg" style="min-height:260px">${esc(o.cfg.message || (state.mtgTpl ? state.mtgTpl.replaceAll("{URL}", url).replaceAll("{月}", mo + "月") : msg))}</textarea>
+    <div class="f"><label>案内文（直して「保存」すると、次に開いたときもこの文が出ます）</label><textarea id="mtgMsg" style="min-height:260px">${esc(o.cfg.message || (state.mtgTpl ? state.mtgTpl.replaceAll("{URL}", url).replaceAll("{あいさつ}", GREET[mo]).replaceAll("{月}", mo + "月") : msg))}</textarea>
       <div class="meta">${o.cfg.message ? "この月の案内文を保存済みです" : state.mtgTpl ? "前に保存した案内文をもとに、月とURLをこの月のものに置き換えています" : "最初の案内文です"}。保存すると、次の月からもこの文（月とURLは自動で置き換え）が使われます。</div></div>
     <div class="mact"><button class="btn" onclick="closeModal()">閉じる</button><button class="btn pri" onclick="saveMtgMsg('${mk}',this)">保存してコピー</button></div>`);
 }
 async function saveMtgMsg(mk, btn) {
   const t = $("mtgMsg").value, mo = Number(mk.slice(5)); copyText(t, btn); state.mtg[mk].cfg.message = t;
-  const tpl = t.replaceAll(MTG_URL(mk), "{URL}").replaceAll(`${mo}月`, "{月}"); state.mtgTpl = tpl; // 次の月からのひな形
+  const tpl = t.replaceAll(MTG_URL(mk), "{URL}").replaceAll(GREET[mo], "{あいさつ}").replaceAll(`${mo}月`, "{月}"); state.mtgTpl = tpl; // 次の月からのひな形
   await save("PATCH", `mtg/${mk}/cfg`, { message: t }); await save("PUT", "mtgTpl", tpl);
 }
 
