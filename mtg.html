@@ -109,7 +109,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const params = new URLSearchParams(location.search);
 const mk = params.get("m") || "";
-let token = params.get("t") || "", label = "", cfg = {}, slots = {}, taken = {}, myPick = null, choice = null;
+let token = params.get("t") || "", label = "", cfg = {}, slots = {}, allSlots = {}, taken = {}, myPick = null, choice = null, myHost = "";
 const get = async path => { const r = await fetch(`${DB}/gild/${path}.json`, { cache: "no-store" }); return r.ok ? await r.json() : null; };
 const WD = "日月火水木金土";
 const dLabel = d => { const x = new Date(d + "T00:00"); return `${x.getMonth() + 1}月${x.getDate()}日（${WD[x.getDay()]}）`; };
@@ -130,8 +130,10 @@ async function load() {
   try {
     const [tk, ok, sl, tk2, pk] = await Promise.all([get(`formTokens/${token}`), get(`mtgAllow/${mk}/${token}`), get(`mtg/${mk}/slots`), get(`mtg/${mk}/taken`), get(`mtg/${mk}/pick/${token}`)]);
     if (!tk || !tk.memberId) return showBad();
-    if (ok !== true) return showBad("このご予約の対象になっていません。分からない場合は、運営までご連絡ください。");
-    label = tk.label || ""; slots = sl || {}; taken = tk2 || {}; myPick = pk;
+    if (!ok) return showBad("このご予約の対象になっていません。分からない場合は、運営までご連絡ください。");
+    label = tk.label || ""; allSlots = sl || {}; taken = tk2 || {}; myPick = pk; myHost = typeof ok === "string" ? ok : "";
+    // 担当が決まっている人は、担当の代表の枠（と担当未定の枠）だけを表示する。予約中の枠は必ず表示する
+    slots = Object.fromEntries(Object.entries(allSlots).filter(([sid, x]) => !myHost || !x.host || x.host === myHost || sid === myPick));
     $("who").textContent = (label || "会員").replace(/さん$/, "");
     $("loading").classList.add("hidden"); $("mainView").classList.remove("hidden");
     render();
@@ -155,13 +157,18 @@ function openChooser(first) {
   $("chooser").classList.remove("hidden"); $("backBtn").classList.toggle("hidden", !!first);
   $("chTitle").textContent = first ? "ご都合の良い日時をお選びください" : "変更後の日時をお選びください";
   const list = Object.entries(slots).map(([sid, x]) => ({ sid, ...x })).filter(x => x.start && x.start.slice(0, 10) > today()).sort((a, b) => a.start.localeCompare(b.start));
-  const byD = {}; list.forEach(x => (byD[x.start.slice(0, 10)] = byD[x.start.slice(0, 10)] || []).push(x));
-  const open = list.filter(x => !taken[x.sid] || x.sid === myPick).length;
-  $("slotList").innerHTML = list.length && open ? Object.entries(byD).map(([d, xs]) => `<div class="day">${dLabel(d)}</div><div class="slots">${xs.map(x => { const t = x.start.slice(11), full = taken[x.sid] && x.sid !== myPick, mine = x.sid === myPick;
-      return `<div class="slot ${full ? "full" : ""}" ${full || mine ? "" : `onclick="pickSlot('${x.sid}',this)"`}>${t}〜${hh1(t)}<small>${mine ? "ご予約中" : full ? "予約済み" : "空き"}</small></div>`; }).join("")}</div>`).join("")
+  // 同じ日時の枠（担当違い）は1つにまとめて表示し、空いている枠を割り当てる
+  const groups = {}; list.forEach(x => (groups[x.start] = groups[x.start] || []).push(x));
+  const byD = {}; Object.keys(groups).sort().forEach(st => (byD[st.slice(0, 10)] = byD[st.slice(0, 10)] || []).push(st));
+  const freeOf = st => groups[st].filter(x => !taken[x.sid] && x.sid !== myPick);
+  const open = Object.keys(groups).filter(st => freeOf(st).length || groups[st].some(x => x.sid === myPick)).length;
+  $("slotList").innerHTML = list.length && open ? Object.entries(byD).map(([d, sts]) => `<div class="day">${dLabel(d)}</div><div class="slots">${sts.map(st => { const t = st.slice(11), mine = groups[st].some(x => x.sid === myPick), f = freeOf(st), full = !f.length && !mine;
+      return `<div class="slot ${full ? "full" : ""}" ${full || mine ? "" : `onclick="pickTime('${st}',this)"`}>${t}〜${hh1(t)}<small>${mine ? "ご予約中" : full ? "予約済み" : "空き"}</small></div>`; }).join("")}</div>`).join("")
     : `<p class="sub">ただいま選べる日時がありません。下の「ご都合の合う日時がない」を選んでください。</p>`;
   if (!first) $("chooser").scrollIntoView({ behavior: "smooth" });
 }
+let slotGroups = {};
+function pickTime(st, el) { const f = Object.entries(slots).filter(([sid, x]) => x.start === st && !taken[sid] && sid !== myPick).map(([sid]) => sid); if (f.length) pickSlot(f[Math.floor(Math.random() * f.length)], el); }
 function pickSlot(sid, el) {
   choice = sid; document.querySelectorAll(".slot").forEach(x => x.classList.remove("on")); el.classList.add("on");
   $("noneRadio").checked = false; $("noneLabel").classList.remove("on"); $("noteArea").classList.add("hidden");
