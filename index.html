@@ -116,6 +116,7 @@ h3{font-size:15px;margin:0 0 8px}
 .logrow{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}.logch{margin:4px 0 0;padding-left:18px}.logch li{margin:2px 0;word-break:break-all}.logch s{color:#999}
 .pblist{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:0 8px}.pbRow{display:flex!important;align-items:center;gap:8px}
 .tbl tr.staffrow td{background:#f4f2ee}.tag.t-dark{background:#2b2926;color:#fff}
+.sq{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;background:#fcfbf8}
 .iss-plan{font-size:13px;white-space:pre-wrap;margin-top:3px;color:#444}
 .chip.on{background:var(--dark);color:#fff;border-color:var(--dark)}
 
@@ -295,6 +296,7 @@ h3{font-size:15px;margin:0 0 8px}
         <button data-tab="members" onclick="go('members')">会員</button>
         <button data-tab="issues" onclick="go('issues')">運営課題</button>
         <button data-tab="pay" onclick="go('pay')">支払い</button>
+        <button data-tab="surveys" onclick="go('surveys')">アンケート</button>
         <button data-tab="arrears" onclick="go('arrears')">GAIN未入金</button>
       </nav>
       <div class="user"><span id="userEmail" class="hide-sp"></span><button onclick="refreshApp()" title="最新の状態に更新">↻ 更新</button><button onclick="openAudit()">変更履歴</button><button onclick="openPw()">パスワード変更</button><button onclick="logout()">ログアウト</button></div>
@@ -317,6 +319,7 @@ h3{font-size:15px;margin:0 0 8px}
     <section id="v-pay" class="hidden"></section>
     <section id="v-arrears" class="hidden"></section>
     <section id="v-issues" class="hidden"></section>
+    <section id="v-surveys" class="hidden"></section>
   </main>
 </div>
 
@@ -354,7 +357,7 @@ const LEAVE_CHECKS = { date: "退会日を確定した", pay: "月額などの�
 const leaveDone = m => Object.keys(LEAVE_CHECKS).filter(k => m.leaveChecks?.[k]).length;
 const stTag = st => st && st !== "active" ? ` <span class="tag ${st === "leaving" ? "t-orange" : "t-gray"}">${STATUS[st]}</span>` : "";
 
-let state = { members: {}, meetings: {}, payments: {}, arrears: {}, logs: {}, formTokens: {}, formSubs: {}, formLookup: {}, formConfig: {}, issues: {} };
+let state = { members: {}, meetings: {}, payments: {}, arrears: {}, logs: {}, formTokens: {}, formSubs: {}, formLookup: {}, formConfig: {}, issues: {}, surveys: {}, surveyAns: {}, surveyAllow: {} };
 const CHECK = { unchecked: "未確認", has: "未入金あり", none: "未入金なし", exempt: "対象外" }; // 対象外：運営・スタッフ・HAYATOなど、聞き取りが必要ない人
 const ARR_ST = { unpaid: "未入金", settled: "精算済み" };
 const EVID = { line: "LINE", mail: "メール", apply: "買取依頼書・買取申請", form: "回答フォーム", slip: "納品書・発送伝票", bank: "振込・取引明細", photo: "写真・スクショ", other: "その他" };
@@ -505,7 +508,7 @@ async function loadAll() {
   if (DEMO) return;
   const d = await db("GET", "") || {};
   shadow = JSON.parse(JSON.stringify(d)); // 変更履歴用：最後に保存された状態
-  state.members = d.members || {}; state.meetings = d.meetings || {}; state.payments = d.payments || {}; state.arrears = d.arrears || {}; state.logs = d.logs || {}; state.formTokens = d.formTokens || {}; state.formSubs = d.formSubs || {}; state.formConfig = d.formConfig || {}; state.issues = d.issues || {};
+  state.members = d.members || {}; state.meetings = d.meetings || {}; state.payments = d.payments || {}; state.arrears = d.arrears || {}; state.logs = d.logs || {}; state.formTokens = d.formTokens || {}; state.formSubs = d.formSubs || {}; state.formConfig = d.formConfig || {}; state.issues = d.issues || {}; state.surveys = d.surveys || {}; state.surveyAns = d.surveyAns || {}; state.surveyAllow = d.surveyAllow || {};
 }
 
 /* ---------- 計算 ---------- */
@@ -572,7 +575,7 @@ function openRow(id, anchor) { go("detail", id); if (anchor) setTimeout(() => do
 function go(tab, id) {
   ui.tab = tab; if (id) ui.detailId = id;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === (tab === "detail" ? "members" : tab)));
-  ["home", "members", "detail", "pay", "arrears", "issues"].forEach(t => $("v-" + t).classList.toggle("hidden", t !== tab));
+  ["home", "members", "detail", "pay", "arrears", "issues", "surveys"].forEach(t => $("v-" + t).classList.toggle("hidden", t !== tab));
   render(); window.scrollTo(0, 0);
 }
 function render() {
@@ -582,6 +585,7 @@ function render() {
   if (ui.tab === "pay") renderPay();
   if (ui.tab === "arrears") renderArrears();
   if (ui.tab === "issues") renderIssues();
+  if (ui.tab === "surveys") renderSurveys();
 }
 
 /* ---------- ページ見出しバー ---------- */
@@ -1600,7 +1604,7 @@ function applyShadow(method, path, body) {
   if (method === "PUT") return setIn(shadow, path, body);
   if (method === "PATCH") Object.entries(body || {}).forEach(([k, v]) => setIn(shadow, `${path}/${k}`, v));
 }
-const AUD_SKIP = ["formLookup", "formTokens"], AUD_IGNORE = ["updatedAt", "createdAt", "at", "stAt", "processedAt", "by", "processedBy", "formToken", "progressAt"];
+const AUD_SKIP = ["formLookup", "formTokens", "surveyAllow", "surveyAns"], AUD_IGNORE = ["updatedAt", "createdAt", "at", "stAt", "processedAt", "by", "processedBy", "formToken", "progressAt"];
 function flat(v, pre, out, depth = 0) {
   if (v && typeof v === "object" && !Array.isArray(v) && depth < 4) { Object.entries(v).forEach(([k, x]) => flat(x, pre ? `${pre}/${k}` : k, out, depth + 1)); if (!Object.keys(v).length && pre) out[pre] = null; }
   else out[pre] = Array.isArray(v) ? v.join("・") : v;
@@ -1751,6 +1755,162 @@ async function doPayBulk() {
   ids.forEach(id => { const amt = feeFor(state.members[id], k); state.payments[id] = state.payments[id] || {}; state.payments[id][k] = amt == null ? true : amt; patch[`${id}/${k}`] = state.payments[id][k]; });
   closeModal(); render(); toast(`${ymLabel(k)}分を${ids.length}人「済」にしました`);
   await save("PATCH", "payments", patch);
+}
+
+/* ---------- アンケート・出欠フォーム ---------- */
+// surveys/{id}: フォームの中身（会員も読める） / surveyAllow/{id}/{token}: 回答できる人 / surveyAns/{id}/{token}/{push}: 回答（同じ人の最新の回答で集計）
+const SURVEY_URL = id => location.origin + location.pathname.replace(/[^/]*\.html$/, "").replace(/\/?$/, "/") + "survey.html?s=" + id;
+const Q_TYPES = { single: "1つ選ぶ", multi: "複数選ぶ", number: "数字", text: "自由記入" };
+const SV_TEMPLATES = {
+  event: { title: "", desc: "日時：\n場所：\n\n参加できるかどうかを教えてください。予定が変わった場合は、同じURLから回答し直せます。",
+    questions: [
+      { type: "single", label: "1次会に参加しますか？", options: ["参加", "不参加", "未定"], required: true },
+      { type: "single", label: "2次会に参加しますか？", options: ["参加", "不参加", "未定"], required: true },
+      { type: "text", label: "食べられないもの・アレルギー（あれば）", required: false },
+      { type: "text", label: "当日話してみたい人・聞いてみたいこと", required: false },
+      { type: "text", label: "連絡事項", required: false }] },
+  blank: { title: "", desc: "", questions: [{ type: "single", label: "", options: ["はい", "いいえ"], required: true }] }
+};
+const svArr = () => Object.entries(state.surveys || {}).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+const svQs = sv => (sv.questions || []).filter(Boolean);
+function svLatest(id) { // token → 最新の回答
+  const out = {};
+  Object.entries(state.surveyAns?.[id] || {}).forEach(([t, o]) => { const l = Object.values(o || {}).sort((a, b) => b.at - a.at); if (l.length) out[t] = { ...l[0], count: l.length }; });
+  return out;
+}
+const svTargets = id => Object.keys(state.surveyAllow?.[id] || {}).map(t => ({ t, m: state.members[state.formTokens[t]?.memberId] })).filter(x => x.m).map(x => ({ ...x, m: { id: state.formTokens[x.t].memberId, ...x.m } }));
+const svName = m => `${m.salonNo ? m.salonNo + " " : ""}${m.nick || m.name}`;
+function svAnsText(q, v) { if (v == null || v === "" || (Array.isArray(v) && !v.length)) return ""; return Array.isArray(v) ? v.join("・") : String(v); }
+function renderSurveys() {
+  const sel = ui.svSel && state.surveys[ui.svSel] ? ui.svSel : null;
+  if (sel) return renderSurvey(sel);
+  const list = svArr();
+  $("v-surveys").innerHTML = pbar("アンケート・出欠", `<button class="btn pri" onclick="openSurvey()">＋ フォームを作る</button>`) + `
+  <p class="hint" style="margin:0 0 12px">イベントの出欠やアンケートを、会員に共通のURLで答えてもらえます。電話番号で本人を確認するので、誰が答えていないかも分かります。</p>
+  ${list.length ? list.map(sv => { const ans = svLatest(sv.id), tg = svTargets(sv.id), n = tg.filter(x => ans[x.t]).length, late = sv.deadline && Date.now() > new Date(sv.deadline).getTime();
+    return `<div class="card rowlink" onclick="ui.svSel='${sv.id}';renderSurveys()"><div style="display:flex;gap:10px;align-items:flex-start"><div class="grow">
+      <b style="font-size:16px">${esc(sv.title || "（無題）")}</b> ${sv.closed ? `<span class="tag t-gray">受付終了</span>` : late ? `<span class="tag t-orange">期限を過ぎています</span>` : `<span class="tag t-green">受付中</span>`}
+      <div class="meta">${sv.deadline ? "回答期限 " + new Date(sv.deadline).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "期限なし"}</div>
+      <div style="margin-top:4px">${svQs(sv).filter(q => q.type === "single").slice(0, 2).map(q => { const c = {}; tg.forEach(x => { const v = ans[x.t]?.answers?.[q.id]; if (v) c[v] = (c[v] || 0) + 1; }); return `<span class="meta">${esc(q.label)}　</span>${(q.options || []).map(o => `${esc(o)} <b>${c[o] || 0}</b>`).join("・")}`; }).join("<br>")}</div></div>
+      <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:700">${n}<small style="font-size:13px;font-weight:400"> / ${tg.length}人</small></div><div class="meta">回答済み${tg.length - n ? `・<span class="red">未回答 ${tg.length - n}人</span>` : ""}</div></div></div></div>`; }).join("")
+    : `<div class="card empty">まだフォームはありません。「＋ フォームを作る」から作れます。</div>`}`;
+}
+function renderSurvey(id) {
+  const sv = { id, ...state.surveys[id] }, qs = svQs(sv), ans = svLatest(id), tg = svTargets(id).sort((a, b) => byNo(a.m, b.m));
+  const done = tg.filter(x => ans[x.t]), not = tg.filter(x => !ans[x.t]), f = ui.svTab || "sum";
+  const late = sv.deadline && Date.now() > new Date(sv.deadline).getTime();
+  const sum = qs.map(q => {
+    if (q.type === "single" || q.type === "multi") {
+      const c = {}; (q.options || []).forEach(o => c[o] = []);
+      done.forEach(x => { const v = ans[x.t].answers?.[q.id]; (Array.isArray(v) ? v : v ? [v] : []).forEach(o => (c[o] = c[o] || []).push(x.m)); });
+      return `<div class="card"><h3>${esc(q.label)}</h3>${Object.entries(c).map(([o, ms]) => `<details class="subd"><summary><b style="font-size:15px">${esc(o)}</b>　<b style="font-size:18px">${ms.length}</b>人</summary><div class="meta" style="margin:4px 0 8px">${ms.map(m => esc(svName(m))).join("、") || "なし"}</div></details>`).join("")}</div>`;
+    }
+    if (q.type === "number") { const vs = done.map(x => Number(ans[x.t].answers?.[q.id])).filter(v => !isNaN(v)); return `<div class="card"><h3>${esc(q.label)}</h3>合計 <b style="font-size:18px">${vs.reduce((a, b) => a + b, 0)}</b>（${vs.length}人が回答）</div>`; }
+    const rs = done.filter(x => svAnsText(q, ans[x.t].answers?.[q.id]));
+    return `<div class="card"><h3>${esc(q.label)}<span class="cnt">${rs.length}</span></h3>${rs.length ? rs.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><span class="meta">${esc(svName(x.m))}</span><div style="white-space:pre-wrap">${esc(ans[x.t].answers[q.id])}</div></div></div>`).join("") : `<div class="empty" style="padding:6px 0">記入なし</div>`}</div>`;
+  }).join("");
+  const table = `<div class="card"><div class="scroll"><table class="tbl"><tr><th>会員</th>${qs.map(q => `<th>${esc(q.label)}</th>`).join("")}<th>回答日時</th></tr>
+    ${done.map(x => `<tr><td><a href="javascript:void 0" onclick="go('detail','${x.m.id}')">${esc(svName(x.m))}</a>${ans[x.t].count > 1 ? ` <span class="tag t-gray">${ans[x.t].count}回目</span>` : ""}</td>${qs.map(q => `<td style="white-space:pre-wrap">${esc(svAnsText(q, ans[x.t].answers?.[q.id]))}</td>`).join("")}<td class="meta">${new Date(ans[x.t].at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td></tr>`).join("")}</table></div></div>`;
+  const notHtml = `<div class="card"><div class="dhead" style="margin-bottom:6px"><h3 style="margin:0">未回答<span class="cnt">${not.length}</span></h3>${not.length ? `<button class="btn sm" style="margin-left:auto" onclick="copyText(svNotText('${id}'),this)">名前をコピー</button>` : ""}</div>
+    ${not.length ? not.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${x.m.id}')">${esc(svName(x.m))}</a> <span class="meta">${esc(x.m.name)}</span></div></div>`).join("") : `<div class="empty">全員が回答しました</div>`}</div>`;
+  const tab = (k, l) => `<button class="chip ${f === k ? "on" : ""}" onclick="ui.svTab='${k}';renderSurveys()">${l}</button>`;
+  $("v-surveys").innerHTML = pbar(esc(sv.title || "（無題）"), `<button class="btn" onclick="ui.svSel=null;renderSurveys()">← 一覧へ</button><button class="btn" onclick="openSurvey('${id}')">編集</button><button class="btn gold" onclick="openSvLinks('${id}')">送るURL・案内文</button>`) + `
+  <div class="grid3" style="margin-bottom:14px">
+    <div class="card stat"><div class="hint">回答済み</div><div class="num">${done.length}<small> / ${tg.length}人</small></div>${not.length ? `<div class="meta red">未回答 ${not.length}人</div>` : ""}</div>
+    <div class="card stat"><div class="hint">回答期限</div><div class="num" style="font-size:20px">${sv.deadline ? new Date(sv.deadline).toLocaleString("ja-JP", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }) : "なし"}</div>${late && !sv.closed ? `<div class="meta" style="color:#a8661c">期限を過ぎています（回答はまだ受け付けています）</div>` : ""}</div>
+    <div class="card stat"><div class="hint">受付</div><div class="num" style="font-size:20px">${sv.closed ? "終了" : "受付中"}</div><button class="btn sm" style="margin-top:6px" onclick="toggleSvClosed('${id}')">${sv.closed ? "受付を再開する" : "受付を終了する"}</button></div>
+  </div>
+  <div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${tab("sum", "集計")}${tab("list", `回答の一覧（${done.length}）`)}${tab("not", `未回答（${not.length}）`)}<button class="btn sm" style="margin-left:auto" onclick="copyText(svSumText('${id}'),this)">集計をコピー</button></div>
+  ${f === "sum" ? sum : f === "list" ? table : notHtml}`;
+}
+function svSumText(id) {
+  const sv = state.surveys[id], qs = svQs(sv), ans = svLatest(id), done = svTargets(id).filter(x => ans[x.t]);
+  const lines = [`【${sv.title}】回答 ${done.length}人`];
+  qs.forEach(q => {
+    if (q.type === "single" || q.type === "multi") { const c = {}; done.forEach(x => { const v = ans[x.t].answers?.[q.id]; (Array.isArray(v) ? v : v ? [v] : []).forEach(o => c[o] = (c[o] || 0) + 1); }); lines.push(`${q.label}　` + (q.options || []).map(o => `${o} ${c[o] || 0}人`).join("・")); }
+    else if (q.type === "text") { const rs = done.filter(x => svAnsText(q, ans[x.t].answers?.[q.id])); if (rs.length) { lines.push(`■${q.label}`); rs.forEach(x => lines.push(`・${svName(x.m)}：${ans[x.t].answers[q.id]}`)); } }
+  });
+  return lines.join("\n");
+}
+const svNotText = id => { const ans = svLatest(id); return svTargets(id).filter(x => !ans[x.t]).sort((a, b) => byNo(a.m, b.m)).map(x => svName(x.m)).join("\n"); };
+function openSvLinks(id) {
+  const sv = state.surveys[id], url = SURVEY_URL(id);
+  const dl = sv.deadline ? new Date(sv.deadline).toLocaleString("ja-JP", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const msg = `お疲れ様です。\n${sv.title}について、下のURLから回答をお願いします。\n${url}\n\n開くと電話番号の入力があります。GILDに登録している電話番号を入力してください。${dl ? `\n回答は${dl}までにお願いします。` : ""}`;
+  modal(`<h3>送るURL・案内文 — ${esc(sv.title)}</h3>
+    <div class="f"><label>共通のURL（全員に同じURLを送れます）</label><div style="display:flex;gap:6px"><input value="${esc(url)}" readonly onclick="this.select()"><button class="btn sm" onclick="copyText('${url}',this)">コピー</button></div></div>
+    <div class="f"><label>案内文（直してからコピーできます）</label><textarea id="svMsg" style="min-height:170px">${esc(msg)}</textarea></div>
+    <div class="mact"><button class="btn" onclick="closeModal()">閉じる</button><button class="btn pri" onclick="copyText($('svMsg').value,this)">案内文をコピー</button></div>`);
+}
+async function toggleSvClosed(id) {
+  const v = !state.surveys[id].closed; state.surveys[id].closed = v; render(); toast(v ? "受付を終了しました" : "受付を再開しました");
+  await save("PATCH", `surveys/${id}`, { closed: v });
+}
+let svDraft = null;
+function openSurvey(id, tpl) {
+  const sv = id ? state.surveys[id] : null;
+  svDraft = sv ? JSON.parse(JSON.stringify({ ...sv, questions: svQs(sv) })) : JSON.parse(JSON.stringify({ ...SV_TEMPLATES[tpl || "event"], includeLeaving: false, includeStaff: false, deadline: "" }));
+  svDraft.id = id || "";
+  renderSvEditor();
+}
+function svSyncDraft() { // 画面の入力を下書きに反映
+  if (!$("svTitle")) return;
+  svDraft.title = $("svTitle").value; svDraft.desc = $("svDesc").value; svDraft.deadline = $("svDeadline").value ? new Date($("svDeadline").value).toISOString() : "";
+  svDraft.includeLeaving = $("svLeaving").checked; svDraft.includeStaff = $("svStaff").checked;
+  svDraft.questions = svDraft.questions.map((q, i) => ({ ...q, label: $("sqL" + i).value, type: $("sqT" + i).value, required: $("sqR" + i).checked,
+    options: ["single", "multi"].includes($("sqT" + i).value) ? ($("sqO" + i)?.value ?? (q.options || []).join("\n")).split("\n").map(x => x.trim()).filter(Boolean) : undefined }));
+}
+function svQ(i, act) {
+  svSyncDraft(); const qs = svDraft.questions;
+  if (act === "del") qs.splice(i, 1);
+  if (act === "up" && i > 0) [qs[i - 1], qs[i]] = [qs[i], qs[i - 1]];
+  if (act === "down" && i < qs.length - 1) [qs[i + 1], qs[i]] = [qs[i], qs[i + 1]];
+  if (act === "add") qs.push({ type: "single", label: "", options: ["参加", "不参加", "未定"], required: true });
+  renderSvEditor();
+}
+function renderSvEditor() {
+  const d = svDraft, hasAns = d.id && Object.keys(state.surveyAns?.[d.id] || {}).length;
+  modal(`<h3>${d.id ? "フォームを編集" : "フォームを作る"}</h3>
+    ${d.id ? "" : `<div class="f"><label>ひな形</label><div style="display:flex;gap:6px"><button class="btn sm" onclick="openSurvey('', 'event')">イベントの出欠（1次会・2次会）</button><button class="btn sm" onclick="openSurvey('', 'blank')">白紙から</button></div></div>`}
+    <div class="f"><label>タイトル（会員にも表示されます）</label><input id="svTitle" value="${esc(d.title)}" placeholder="例：GILD忘年会（12/17）の出欠"></div>
+    <div class="f"><label>説明（日時・場所など。会員にも表示されます）</label><textarea id="svDesc" style="min-height:110px">${esc(d.desc)}</textarea></div>
+    <div class="f2"><div class="f"><label>回答期限（過ぎても回答はできます）</label><input id="svDeadline" type="datetime-local" value="${toLocalInput(d.deadline)}"></div>
+      <div class="f"><label>回答できる人</label><label class="chk" style="color:inherit;font-size:14px;margin:0"><input type="checkbox" id="svLeaving" ${d.includeLeaving ? "checked" : ""}>退会予定の人も含める</label><label class="chk" style="color:inherit;font-size:14px;margin:0"><input type="checkbox" id="svStaff" ${d.includeStaff ? "checked" : ""}>運営側の人も含める</label></div></div>
+    <div class="iss-sec">質問</div>
+    ${hasAns ? `<p class="hint" style="color:#a8661c">すでに回答があります。質問の文や選択肢を変えると、前の回答と集計が合わなくなることがあります。</p>` : ""}
+    ${d.questions.map((q, i) => `<div class="sq"><div style="display:flex;gap:6px;align-items:center"><b class="meta">Q${i + 1}</b>
+        <select id="sqT${i}" style="width:auto" onchange="svSyncDraft();renderSvEditor()">${Object.entries(Q_TYPES).map(([k, v]) => `<option value="${k}" ${q.type === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <label class="chk" style="color:inherit;font-size:13px;margin:0"><input type="checkbox" id="sqR${i}" ${q.required ? "checked" : ""}>必須</label>
+        <span style="margin-left:auto;display:flex;gap:4px"><button class="btn sm" onclick="svQ(${i},'up')">↑</button><button class="btn sm" onclick="svQ(${i},'down')">↓</button><button class="btn sm danger" onclick="svQ(${i},'del')">削除</button></span></div>
+      <input id="sqL${i}" value="${esc(q.label)}" placeholder="質問の文" style="margin-top:6px">
+      ${["single", "multi"].includes(q.type) ? `<textarea id="sqO${i}" style="min-height:64px;margin-top:6px" placeholder="選択肢（1行に1つ）">${esc((q.options || []).join("\n"))}</textarea>` : ""}</div>`).join("")}
+    <button class="btn sm" onclick="svQ(0,'add')">＋ 質問を追加</button>
+    <div class="mact">${d.id ? `<button class="btn danger" style="margin-right:auto" onclick="delSurvey('${d.id}')">削除</button>` : ""}<button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveSurvey()">保存</button></div>`);
+}
+async function saveSurvey() {
+  svSyncDraft(); const d = svDraft;
+  if (!d.title.trim()) { alert("タイトルを入力してください"); return; }
+  if (!d.questions.length || d.questions.some(q => !q.label.trim())) { alert("質問の文を入力してください（空の質問は削除してください）"); return; }
+  if (d.questions.some(q => ["single", "multi"].includes(q.type) && (q.options || []).length < 2)) { alert("選ぶ質問には、選択肢を2つ以上入れてください"); return; }
+  const id = d.id || uid(), old = state.surveys[id] || {};
+  const data = { title: d.title.trim(), desc: d.desc, deadline: d.deadline, includeLeaving: !!d.includeLeaving, includeStaff: !!d.includeStaff, closed: !!old.closed, createdAt: old.createdAt || Date.now(),
+    questions: d.questions.map((q, i) => ({ id: q.id || "q" + uid().slice(-6) + i, type: q.type, label: q.label.trim(), required: !!q.required, ...(q.options ? { options: q.options } : {}) })) };
+  state.surveys[id] = data; ui.svSel = id; closeModal(); render(); toast("保存しました");
+  await save("PUT", `surveys/${id}`, data);
+  await syncSvAllow(id);
+}
+async function syncSvAllow(id) { // 回答できる人（URLの鍵）を更新する
+  await ensureTokens(); if (!Object.keys(state.formLookup || {}).length) await ensureLookup();
+  const sv = state.surveys[id], allow = {};
+  membersArr().filter(m => m.status !== "left" && m.status !== "paused" && !isSub(m) && m.formToken && (sv.includeLeaving || m.status !== "leaving") && (sv.includeStaff || !m.noFee)).forEach(m => allow[m.formToken] = true);
+  state.surveyAllow[id] = allow; render();
+  await save("PUT", `surveyAllow/${id}`, allow);
+}
+function delSurvey(id) {
+  confirmBox("このフォームを削除しますか？回答もすべて消えます。", async () => {
+    delete state.surveys[id]; delete state.surveyAns[id]; delete state.surveyAllow[id]; ui.svSel = null; closeModal(); render(); toast("削除しました");
+    await save("DELETE", `surveyAns/${id}`); await save("DELETE", `surveyAllow/${id}`); await save("DELETE", `surveys/${id}`);
+  });
 }
 
 /* ---------- モーダル ---------- */
