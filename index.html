@@ -1810,13 +1810,13 @@ async function doPayBulk() {
 const SURVEY_URL = id => location.origin + location.pathname.replace(/[^/]*\.html$/, "").replace(/\/?$/, "/") + "survey.html?s=" + id;
 const Q_TYPES = { single: "1つ選ぶ", multi: "複数選ぶ", number: "数字", text: "自由記入" };
 const SV_TEMPLATES = {
-  event: { title: "", desc: "日時：\n場所：\n\n参加できるかどうかを教えてください。予定が変わった場合は、同じURLから回答し直せます。",
+  event: { title: "", desc: "日時：\n場所：\n\nお忙しいところ恐れ入りますが、ご参加の可否をお知らせいただけますと幸いです。\nご予定が変わられた場合は、同じURLからいつでもご回答をお送り直しいただけます。",
     questions: [
-      { type: "single", label: "1次会に参加しますか？", options: ["参加", "不参加", "未定"], required: true },
-      { type: "single", label: "2次会に参加しますか？", options: ["参加", "不参加", "未定"], required: true },
-      { type: "text", label: "食べられないもの・アレルギー（あれば）", required: false },
-      { type: "text", label: "当日話してみたい人・聞いてみたいこと", required: false },
-      { type: "text", label: "連絡事項", required: false }] },
+      { type: "single", label: "1次会にご参加いただけますか？", options: ["参加します", "欠席します", "未定（決まり次第ご回答ください）"], required: true },
+      { type: "single", label: "2次会にご参加いただけますか？", options: ["参加します", "欠席します", "未定（決まり次第ご回答ください）"], required: true },
+      { type: "text", label: "苦手な食べ物やアレルギーがございましたら、ご記入ください", required: false },
+      { type: "text", label: "当日お話ししてみたい方や、聞いてみたいことがございましたら、ご記入ください", required: false },
+      { type: "text", label: "そのほか、運営へのご連絡がございましたら、ご記入ください", required: false }] },
   blank: { title: "", desc: "", questions: [{ type: "single", label: "", options: ["はい", "いいえ"], required: true }] }
 };
 const svArr = () => Object.entries(state.surveys || {}).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -1938,7 +1938,7 @@ function renderSvEditor() {
   modal(`<h3>${d.id ? "フォームを編集" : "フォームを作る"}</h3>
     ${d.id ? "" : `<div class="f"><label>ひな形</label><div style="display:flex;gap:6px"><button class="btn sm" onclick="openSurvey('', 'event')">イベントの出欠（1次会・2次会）</button><button class="btn sm" onclick="openSurvey('', 'blank')">白紙から</button></div></div>`}
     <div class="f"><label>タイトル（会員にも表示されます）</label><input id="svTitle" value="${esc(d.title)}" placeholder="例：GILD忘年会（12/17）の出欠"></div>
-    <div class="f"><label>説明（日時・場所など。会員にも表示されます）</label><textarea id="svDesc" style="min-height:110px">${esc(d.desc)}</textarea></div>
+    <div class="f"><label>説明（日時・場所など。会員にも表示されます）</label><textarea id="svDesc" style="min-height:160px">${esc(d.desc)}</textarea></div>
     <div class="f2"><div class="f"><label>回答期限（過ぎても回答はできます）</label><input id="svDeadline" type="datetime-local" value="${toLocalInput(d.deadline)}"></div>
       <div class="f"><label>回答できる人</label><label class="chk" style="color:inherit;font-size:14px;margin:0"><input type="checkbox" id="svLeaving" ${d.includeLeaving ? "checked" : ""}>退会予定の人も含める</label><label class="chk" style="color:inherit;font-size:14px;margin:0"><input type="checkbox" id="svStaff" ${d.includeStaff ? "checked" : ""}>運営側の人も含める</label></div></div>
     <div class="iss-sec">質問</div>
@@ -1947,8 +1947,8 @@ function renderSvEditor() {
         <select id="sqT${i}" style="width:auto" onchange="svSyncDraft();renderSvEditor()">${Object.entries(Q_TYPES).map(([k, v]) => `<option value="${k}" ${q.type === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <label class="chk" style="color:inherit;font-size:13px;margin:0"><input type="checkbox" id="sqR${i}" ${q.required ? "checked" : ""}>必須</label>
         <span style="margin-left:auto;display:flex;gap:4px"><button class="btn sm" onclick="svQ(${i},'up')">↑</button><button class="btn sm" onclick="svQ(${i},'down')">↓</button><button class="btn sm danger" onclick="svQ(${i},'del')">削除</button></span></div>
-      <input id="sqL${i}" value="${esc(q.label)}" placeholder="質問の文" style="margin-top:6px">
-      ${["single", "multi"].includes(q.type) ? `<textarea id="sqO${i}" style="min-height:64px;margin-top:6px" placeholder="選択肢（1行に1つ）">${esc((q.options || []).join("\n"))}</textarea>` : ""}</div>`).join("")}
+      <input id="sqL${i}" value="${esc(q.label)}" placeholder="質問の文" style="margin-top:6px;display:block;width:100%">
+      ${["single", "multi"].includes(q.type) ? `<textarea id="sqO${i}" rows="${Math.max(3, (q.options || []).length + 1)}" style="min-height:64px;margin-top:6px;display:block;width:100%" placeholder="選択肢（1行に1つ）">${esc((q.options || []).join("\n"))}</textarea>` : ""}</div>`).join("")}
     <button class="btn sm" onclick="svQ(0,'add')">＋ 質問を追加</button>
     <div class="mact">${d.id ? `<button class="btn danger" style="margin-right:auto" onclick="delSurvey('${d.id}')">削除</button>` : ""}<button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveSurvey()">保存</button></div>`);
 }
