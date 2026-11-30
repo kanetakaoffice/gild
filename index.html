@@ -1846,9 +1846,23 @@ function openSvLinks(id) {
   const dl = sv.deadline ? new Date(sv.deadline).toLocaleString("ja-JP", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
   const msg = `お疲れ様です。\n${sv.title}について、下のURLから回答をお願いします。\n${url}\n\n開くと電話番号の入力があります。GILDに登録している電話番号を入力してください。${dl ? `\n回答は${dl}までにお願いします。` : ""}`;
   modal(`<h3>送るURL・案内文 — ${esc(sv.title)}</h3>
-    <div class="f"><label>共通のURL（全員に同じURLを送れます）</label><div style="display:flex;gap:6px"><input value="${esc(url)}" readonly onclick="this.select()"><button class="btn sm" onclick="copyText('${url}',this)">コピー</button></div></div>
-    <div class="f"><label>案内文（直してからコピーできます）</label><textarea id="svMsg" style="min-height:170px">${esc(msg)}</textarea></div>
-    <div class="mact"><button class="btn" onclick="closeModal()">閉じる</button><button class="btn pri" onclick="copyText($('svMsg').value,this)">案内文をコピー</button></div>`);
+    <div class="f"><label>共通のURL（全員に同じURLを送れます）</label><div style="display:flex;gap:6px"><input value="${esc(url)}" readonly onclick="this.select()"><button class="btn sm" style="white-space:nowrap;flex-shrink:0" onclick="copyText('${url}',this)">URLをコピー</button></div></div>
+    <div class="f"><label>案内文（直して「保存」すると、次に開いたときもこの文が出ます）</label><textarea id="svMsg" style="min-height:260px" oninput="$('svMsgSt').textContent='保存していない変更があります'">${esc(sv.message || msg)}</textarea>
+      <div class="meta" id="svMsgSt">${sv.message ? `保存済み${sv.messageAt ? "（" + new Date(sv.messageAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "）" : ""}` : "まだ保存していません（最初の案内文です）"}</div></div>
+    <div class="mact">${sv.message ? `<button class="btn" style="margin-right:auto" onclick="resetSvMsg('${id}')">最初の案内文に戻す</button>` : ""}<button class="btn" onclick="closeModal()">閉じる</button><button class="btn" onclick="saveSvMsg('${id}')">保存</button><button class="btn pri" onclick="saveSvMsg('${id}', true, this)">保存してコピー</button></div>`);
+}
+async function saveSvMsg(id, copy, btn) {
+  const t = $("svMsg").value, at = Date.now();
+  if (copy) copyText(t, btn);
+  Object.assign(state.surveys[id], { message: t, messageAt: at });
+  $("svMsgSt").textContent = "保存しました"; if (!copy) toast("案内文を保存しました");
+  await save("PATCH", `surveys/${id}`, { message: t, messageAt: at });
+}
+function resetSvMsg(id) {
+  confirmBox("保存した案内文を消して、最初の案内文に戻しますか？", async () => {
+    delete state.surveys[id].message; delete state.surveys[id].messageAt; openSvLinks(id);
+    await save("PATCH", `surveys/${id}`, { message: null, messageAt: null });
+  });
 }
 async function toggleSvClosed(id) {
   const v = !state.surveys[id].closed; state.surveys[id].closed = v; render(); toast(v ? "受付を終了しました" : "受付を再開しました");
@@ -1901,7 +1915,7 @@ async function saveSurvey() {
   if (!d.questions.length || d.questions.some(q => !q.label.trim())) { alert("質問の文を入力してください（空の質問は削除してください）"); return; }
   if (d.questions.some(q => ["single", "multi"].includes(q.type) && (q.options || []).length < 2)) { alert("選ぶ質問には、選択肢を2つ以上入れてください"); return; }
   const id = d.id || uid(), old = state.surveys[id] || {};
-  const data = { title: d.title.trim(), desc: d.desc, deadline: d.deadline, includeLeaving: !!d.includeLeaving, includeStaff: !!d.includeStaff, closed: !!old.closed, createdAt: old.createdAt || Date.now(),
+  const data = { title: d.title.trim(), desc: d.desc, deadline: d.deadline, includeLeaving: !!d.includeLeaving, includeStaff: !!d.includeStaff, closed: !!old.closed, createdAt: old.createdAt || Date.now(), ...(old.message ? { message: old.message, messageAt: old.messageAt || 0 } : {}),
     questions: d.questions.map((q, i) => ({ id: q.id || "q" + uid().slice(-6) + i, type: q.type, label: q.label.trim(), required: !!q.required, ...(q.options ? { options: q.options } : {}) })) };
   state.surveys[id] = data; ui.svSel = id; closeModal(); render(); toast("保存しました");
   await save("PUT", `surveys/${id}`, data);
