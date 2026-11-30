@@ -617,7 +617,7 @@ function renderHome() {
   const unpaid = act.filter(m => ["active", "leaving", undefined].includes(m.status) && monthApplies(m, k) && !isPaid(m.id, k)).sort(byNo);
   const entryPart = act.filter(m => { if (m.noFee || payPartner(m)) return false; const e = entryInfo(m); return e.rest > 0 && (e.st === "part" || m.entryPlan); }).sort(byNo);
   const leaving = act.filter(m => m.status === "leaving").sort((a, b) => (a.leftDate || "9999").localeCompare(b.leftDate || "9999") || byNo(a, b));
-  const idle = active.filter(m => !m.noFee && !m.nextMtg && (!hasMtg(m.id) || (lastMtg(m.id) && daysFrom(lastMtg(m.id)) <= -CONFIG.idleDays))).sort(byNo);
+  const idle = active.filter(m => !m.noFee && m.mtgOn && !m.nextMtg && (!hasMtg(m.id) || (lastMtg(m.id) && daysFrom(lastMtg(m.id)) <= -CONFIG.idleDays))).sort(byNo);
   const sched = act.filter(m => m.nextMtg && daysFrom(m.nextMtg) <= 6).sort((a, b) => (a.nextMtg + (a.nextMtgTime || "99")).localeCompare(b.nextMtg + (b.nextMtgTime || "99")) || byNo(a, b));
   const overdue = sched.filter(m => daysFrom(m.nextMtg) < 0), week = sched.filter(m => daysFrom(m.nextMtg) >= 0);
   const later = act.filter(m => m.nextMtg && daysFrom(m.nextMtg) > 6).length;
@@ -667,8 +667,8 @@ function renderHome() {
       <div class="card" id="hCare"><h3 style="display:flex;align-items:center">運営の課題・やること<span class="cnt">${todo.length}</span><button class="btn sm" style="margin-left:auto" onclick="openIssue()">＋ 課題を追加</button></h3>
         ${todo.length ? cut(todo, "care").map(t => t.iss ? issRow(t.iss) : careRow(t)).join("") + more("care", todo.length) : `<div class="empty">未完了のものはありません</div>`}
       </div>
-      <div class="card"><h3>フォローが必要<span class="cnt">${idle.length}</span><span class="meta" style="font-weight:400;margin-left:8px">${CONFIG.idleDays}日以上ミーティングなし・次回未定</span></h3>
-        ${idle.length ? cut(idle, "idle").map(m => `<div class="row rowlink" onclick="openRow('${m.id}')"><div class="grow">${nm(m)} ${courseTag(m.course)}<div class="meta">前回：${lastLabel(m.id, true)}</div></div><button class="btn sm" onclick="event.stopPropagation();openNext('${m.id}')">次回MTGを入れる</button></div>`).join("") + more("idle", idle.length) : `<div class="empty">該当する会員はいません</div>`}
+      <div class="card"><h3>フォローが必要<span class="cnt">${idle.length}</span><span class="meta" style="font-weight:400;margin-left:8px">MTGの対象の人のうち、${CONFIG.idleDays}日以上ミーティングなし・次回未定</span></h3>
+        ${!membersArr().some(m => m.mtgOn) ? `<div class="empty">MTGの対象の会員がまだいません。MTG予約の画面の「MTGの対象・担当を設定」から設定してください。</div>` : idle.length ? cut(idle, "idle").map(m => `<div class="row rowlink" onclick="openRow('${m.id}')"><div class="grow">${nm(m)} ${courseTag(m.course)}<div class="meta">前回：${lastLabel(m.id, true)}</div></div><button class="btn sm" onclick="event.stopPropagation();openNext('${m.id}')">次回MTGを入れる</button></div>`).join("") + more("idle", idle.length) : `<div class="empty">該当する会員はいません</div>`}
       </div>
       ${entryPart.length ? `<div class="card"><h3>入会金 分割中<span class="cnt">${entryPart.length}</span><span class="meta" style="font-weight:400;margin-left:8px">残り合計 ${entryPart.reduce((a, m) => a + entryInfo(m).rest, 0).toLocaleString()}円</span></h3>
         ${cut(entryPart, "entry").map(m => { const e = entryInfo(m), last = e.pays[e.pays.length - 1];
@@ -838,7 +838,7 @@ function renderDetail() {
     <dl class="kv">
       ${m.salonNo ? `<dt>サロンNo</dt><dd>${esc(m.salonNo)}</dd>` : ""}
       <dt>コース</dt><dd>${courseTag(m.course)}</dd>
-      ${m.noFee ? "" : `<dt>MTGの担当</dt><dd>${m.host && OWNERS[m.host] ? esc(OWNERS[m.host]) : `<span class="meta">未定</span>`}</dd>`}
+      ${m.noFee ? "" : `<dt>MTG</dt><dd>${m.mtgOn ? `<span class="tag t-green">毎月のMTG対象</span> 担当：${m.host && OWNERS[m.host] ? esc(OWNERS[m.host]) : "未定"}` : `<span class="meta">対象外（必要なときだけ）</span>`}</dd>`}
       <dt>入会日</dt><dd>${fmtDY(m.joinDate)}</dd>
       ${payPartner(m) && !isSub(m) && !m.noFee ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">まとめて支払い</span>　<a href="javascript:void 0" onclick="go('detail','${m.payWith}')">${esc((payPartner(m).salonNo ? payPartner(m).salonNo + " " : "") + (payPartner(m).nick || payPartner(m).name))}</a><span class="meta">とまとめて支払い（支払いは相手の会員ページで管理）</span></dd>` : m.noFee && !isSub(m) ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">対象外</span>　<span class="meta">運営側の人のため、支払いの対象外</span></dd>` : isSub(m) ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">対象外</span>　<span class="meta">${esc(subLabel(m).replace(/の別アカウント$/, ""))}でまとめて管理</span></dd>` : `
       ${(() => { const e = entryInfo(m); return `<dt>入会金</dt><dd>${yen(e.fee)}　<span class="tag ${e.st === "done" ? "t-green" : e.st === "part" ? "t-orange" : e.st === "free" ? "t-gray" : "t-red"}">${e.st === "done" ? "支払い済み" : e.st === "part" ? "分割で支払い中" : e.st === "free" ? "入会金なし" : "未払い"}</span>${e.st === "part" ? `　払った額 ${e.paid.toLocaleString()}円・<b class="red">残り ${e.rest.toLocaleString()}円</b>` : ""} <button class="btn sm" onclick="openEntry('${id}')">支払いを記録・確認</button>
@@ -1692,7 +1692,7 @@ async function readLog(mid) {
 const ROOT_LABEL = { members: "会員情報", payments: "月額の支払い", arrears: "GAIN未入金", meetings: "ミーティング記録", logs: "対応記録", issues: "運営課題", formSubs: "フォームの回答", formConfig: "回答フォームの設定" };
 const F_LABEL = { name: "氏名", kana: "ふりがな", nick: "サロン名", salonNo: "サロンNo", course: "コース", status: "状態", joinDate: "入会日", leftDate: "退会日", fee: "月額", entryFee: "入会金", entryPaid: "入会金の支払い", entryPlan: "分割の約束", entryPays: "入会金の支払い", feeHistory: "月額の変更履歴",
   email: "メール", phone: "電話番号", contact: "LINE名など", nextMtg: "次回MTG", nextMtgTime: "開始時刻", referrerId: "紹介者", referrer: "紹介者", contractStatus: "契約書", contractDate: "締結日", goal: "目標", progress: "今の状況", goalLog: "目標・状況の履歴", memo: "メモ",
-  gainCheck: "聞き取り", parentId: "まとめて管理する会員", payWith: "支払いをまとめる相手", noFee: "運営側", leaveReason: "退会の理由", leaveLog: "退会のやり取り", leaveChecks: "退会手続き",
+  gainCheck: "聞き取り", mtgOn: "毎月のMTG対象", host: "MTGの担当", parentId: "まとめて管理する会員", payWith: "支払いをまとめる相手", noFee: "運営側", leaveReason: "退会の理由", leaveLog: "退会のやり取り", leaveChecks: "退会手続き",
   date: "日付", item: "商品", qty: "個数", unitPrice: "単価", amount: "金額", settledDate: "精算日", settledBy: "精算方法", evidence: "証拠", evStatus: "証拠の状況", evidenceNote: "証拠の保管場所", note: "メモ",
   host: "担当", notes: "議事録", care: "運営側でやること", careDone: "対応済み", next: "会員の宿題", title: "課題", plan: "方針", owners: "担当", due: "期限", doneAt: "完了", notes_: "経過メモ", checks: "チェックリスト", text: "内容", st: "状態", kind: "種類",
   processed: "処理", processedHow: "処理のしかた", deadline: "期限", closed: "受付終了", type: "種類" };
@@ -1960,7 +1960,7 @@ const slotLabel = sl => { const [d, t] = sl.start.split("T"); return `${fmtDY(d)
 const memByToken = t => { const id = state.formTokens[t]?.memberId; return id && state.members[id] ? { id, ...state.members[id] } : null; };
 function mtgTargets(mk) { // 予約できる会員（URLの鍵）
   const cfg = mtgOf(mk).cfg || {};
-  return membersArr().filter(m => !isSub(m) && !m.noFee && m.formToken && ((m.status || "active") === "active" || (cfg.includeLeaving && m.status === "leaving"))).sort(byNo);
+  return membersArr().filter(m => !isSub(m) && !m.noFee && m.formToken && (cfg.allMembers || m.mtgOn) && ((m.status || "active") === "active" || (cfg.includeLeaving && m.status === "leaving"))).sort(byNo);
 }
 async function syncMtgAllow(mk) {
   await ensureTokens(); if (!Object.keys(state.formLookup || {}).length) await ensureLookup();
@@ -1993,14 +1993,15 @@ function renderMtg() {
   const memOpts = tg.filter(m => !picks[m.formToken] || picks[m.formToken] === "none").map(m => `<option value="${m.id}">${esc((m.salonNo ? m.salonNo + " " : "") + (m.nick || m.name))}${m.host && OWNERS[m.host] ? "（" + OWNERS[m.host].replace("代表", "") + "）" : ""}</option>`).join("");
   const hostSel = s => `<select class="mhost" onchange="setSlotHost('${mk}','${s.sid}',this.value)"><option value="">担当未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}" ${s.host === k ? "selected" : ""}>${v}</option>`).join("")}</select>`;
   const [y, mo] = mk.split("-");
-  $("v-mtg").innerHTML = pbar("MTG予約", `<button class="btn" onclick="openHostBulk()">担当をまとめて設定</button><select onchange="ui.mtgMonth=this.value;renderMtg()" style="width:auto;background:#fff;color:#1d1d1b;border-radius:8px;padding:6px 10px">${months.map(x => `<option value="${x}" ${x === mk ? "selected" : ""}>${Number(x.slice(0, 4))}年${Number(x.slice(5))}月</option>`).join("")}</select><button class="btn gold" onclick="openMtgLinks('${mk}')">送るURL・案内文</button>`) + `
+  $("v-mtg").innerHTML = pbar("MTG予約", `<button class="btn" onclick="openHostBulk()">MTGの対象・担当を設定</button><select onchange="ui.mtgMonth=this.value;renderMtg()" style="width:auto;background:#fff;color:#1d1d1b;border-radius:8px;padding:6px 10px">${months.map(x => `<option value="${x}" ${x === mk ? "selected" : ""}>${Number(x.slice(0, 4))}年${Number(x.slice(5))}月</option>`).join("")}</select><button class="btn gold" onclick="openMtgLinks('${mk}')">送るURL・案内文</button>`) + `
   <p class="hint" style="margin:0 0 12px">運営がミーティングできる枠を入れて、会員に共通のURLを送ると、会員が空いている枠から1つ選びます（1枠1人・1時間）。予約された日時は、その会員の「次回MTG」に自動で入ります。</p>
   <div class="grid3" style="margin-bottom:14px">
-    <div class="card stat sclick" onclick="ui.mtgTab='not';renderMtg()"><div class="hint">予約済み</div><div class="num">${done.length}<small> / ${tg.length}人</small></div>${not.length ? `<div class="meta red">未回答 ${not.length}人</div>` : ""}${none.length ? `<div class="meta" style="color:#a8661c">都合が合わない ${none.length}人</div>` : ""}</div>
+    <div class="card stat sclick" onclick="ui.mtgTab='not';renderMtg()"><div class="hint">予約済み（${cfg.allMembers ? "全員" : "MTGの対象の人"}）</div><div class="num">${done.length}<small> / ${tg.length}人</small></div>${!tg.length ? `<div class="meta" style="color:#a8661c">対象の人がいません。「MTGの対象・担当を設定」から選んでください</div>` : ""}${not.length ? `<div class="meta red">未回答 ${not.length}人</div>` : ""}${none.length ? `<div class="meta" style="color:#a8661c">都合が合わない ${none.length}人</div>` : ""}</div>
     <div class="card stat"><div class="hint">枠</div><div class="num">${slots.length}<small> 枠</small></div><div class="meta">空き ${free.length}枠・予約済み ${booked.length}枠</div></div>
     <div class="card stat"><div class="hint">受付</div><div class="num" style="font-size:20px">${cfg.open ? "受付中" : "受付前・停止中"}</div>
       <button class="btn sm ${cfg.open ? "" : "pri"}" style="margin-top:6px" onclick="toggleMtgOpen('${mk}')">${cfg.open ? "受付を止める" : "受付を始める"}</button>
-      <label class="chk" style="color:inherit;font-size:13px;margin:6px 0 0"><input type="checkbox" ${cfg.includeLeaving ? "checked" : ""} onchange="setMtgCfg('${mk}',{includeLeaving:this.checked})">退会予定の人も予約できる</label></div>
+      <label class="chk" style="color:inherit;font-size:13px;margin:6px 0 0"><input type="checkbox" ${cfg.allMembers ? "checked" : ""} onchange="setMtgCfg('${mk}',{allMembers:this.checked})">この月は全員を対象にする（緊急時など）</label>
+      <label class="chk" style="color:inherit;font-size:13px;margin:2px 0 0"><input type="checkbox" ${cfg.includeLeaving ? "checked" : ""} onchange="setMtgCfg('${mk}',{includeLeaving:this.checked})">退会予定の人も予約できる</label></div>
   </div>
   <div class="mtggrid">
     <div>
@@ -2030,7 +2031,7 @@ function renderMtg() {
 }
 const mtgNotText = mk => { const p = mtgOf(mk).pick || {}; return mtgTargets(mk).filter(m => !p[m.formToken]).map(m => svName(m)).join("\n"); };
 function ensureMtg(mk) { state.mtg[mk] = state.mtg[mk] || {}; ["cfg", "slots", "book", "taken", "pick", "note"].forEach(k => state.mtg[mk][k] = state.mtg[mk][k] || {}); return state.mtg[mk]; }
-async function setMtgCfg(mk, patch) { const o = ensureMtg(mk); Object.assign(o.cfg, patch); render(); await save("PATCH", `mtg/${mk}/cfg`, patch); if ("includeLeaving" in patch) { await syncMtgAllow(mk); render(); } }
+async function setMtgCfg(mk, patch) { const o = ensureMtg(mk); Object.assign(o.cfg, patch); render(); await save("PATCH", `mtg/${mk}/cfg`, patch); if ("includeLeaving" in patch || "allMembers" in patch) { await syncMtgAllow(mk); render(); } }
 async function toggleMtgOpen(mk) {
   const o = ensureMtg(mk), open = !o.cfg.open;
   if (open && !slotsOf(mk).length) { alert("先に枠を追加してください"); return; }
@@ -2053,13 +2054,18 @@ async function addSlots(mk) {
 function openHostBulk() {
   const list = membersArr().filter(m => m.status !== "left" && !isSub(m) && !m.noFee).sort(byNo);
   const opt = h => `<option value="">未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}" ${h === k ? "selected" : ""}>${v}</option>`).join("")}`;
-  modal(`<h3>MTGの担当をまとめて設定</h3><p class="hint">会員ごとに、いつもMTGを担当する代表を選んでください。予約画面では、担当の代表の枠だけが表示されます（未定の人はどちらの枠も選べます）。</p>
-    <div class="pblist">${list.map(m => `<div class="pbRow" style="padding:6px 4px;border-bottom:1px solid var(--line)"><span class="meta" style="width:42px">${esc(m.salonNo || "")}</span><span class="grow">${esc(m.nick || m.name)} <span class="meta">${esc(m.nick ? m.name : "")}</span></span><select class="hbSel" data-id="${m.id}" style="width:auto">${opt(m.host || "")}</select></div>`).join("")}</div>
+  modal(`<h3>MTGの対象・担当を設定</h3><p class="hint">毎月MTGをする人（最近入会した人・サポートが必要な人など）にチェックを入れて、担当の代表を選んでください。予約できるのはチェックした人だけで、予約画面には担当の代表の枠だけが表示されます（担当が未定の人はどちらの枠も選べます）。</p>
+    <div class="meta" id="hbCnt" style="margin-bottom:6px"></div>
+    <div class="pblist">${list.map(m => `<div class="pbRow" style="padding:6px 4px;border-bottom:1px solid var(--line)"><input type="checkbox" class="hbOn" data-id="${m.id}" ${m.mtgOn ? "checked" : ""} onchange="hbCount()"><span class="meta" style="width:42px">${esc(m.salonNo || "")}</span><span class="grow">${esc(m.nick || m.name)} <span class="meta">${esc(m.nick ? m.name : "")}</span>${m.status === "leaving" ? ` <span class="tag t-orange">退会予定</span>` : ""}</span><select class="hbSel" data-id="${m.id}" style="width:auto">${opt(m.host || "")}</select></div>`).join("")}</div>
     <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveHostBulk()">保存</button></div>`);
+  hbCount();
 }
+function hbCount() { $("hbCnt").textContent = `MTGの対象：${document.querySelectorAll(".hbOn:checked").length}人`; }
 async function saveHostBulk() {
-  const patch = {}; document.querySelectorAll(".hbSel").forEach(e => { const id = e.dataset.id; if ((state.members[id].host || "") !== e.value) { state.members[id].host = e.value; patch[`${id}/host`] = e.value; } });
-  closeModal(); render(); toast(Object.keys(patch).length ? `${Object.keys(patch).length}人の担当を保存しました` : "変更はありません");
+  const patch = {}; let n = 0;
+  document.querySelectorAll(".hbSel").forEach(e => { const id = e.dataset.id; if ((state.members[id].host || "") !== e.value) { state.members[id].host = e.value; patch[`${id}/host`] = e.value; n++; } });
+  document.querySelectorAll(".hbOn").forEach(e => { const id = e.dataset.id; if (!!state.members[id].mtgOn !== e.checked) { state.members[id].mtgOn = e.checked; patch[`${id}/mtgOn`] = e.checked; n++; } });
+  closeModal(); render(); toast(n ? "MTGの対象・担当を保存しました" : "変更はありません");
   if (Object.keys(patch).length) { await save("PATCH", "members", patch); for (const mk of Object.keys(state.mtg || {})) if (state.mtg[mk]?.cfg?.open) await syncMtgAllow(mk); render(); }
 }
 let ptDraft = [];
@@ -2154,6 +2160,7 @@ function openMember(id) {
     <div class="f"><label>ふりがな（並び替え用）</label><input id="fKana" value="${esc(m.kana)}"></div></div>
     <div class="f2"><div class="f"><label>サロン名</label><input id="fNick" value="${esc(m.nick)}"></div>
     <div class="f"><label>コース</label><select id="fCourse">${Object.entries(COURSES).map(([k, v]) => `<option value="${k}" ${m.course === k ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
+    <label class="chk" style="color:inherit;font-size:14px;margin:0 0 8px"><input type="checkbox" id="fMtgOn" ${m.mtgOn ? "checked" : ""}>毎月のMTGの対象にする（最近入会した人・サポートが必要な人など）</label>
     <div class="f2"><div class="f"><label>MTGの担当</label><select id="fHost"><option value="">未定</option>${Object.entries(OWNERS).filter(([k]) => k !== "hina").map(([k, v]) => `<option value="${k}" ${m.host === k ? "selected" : ""}>${v}</option>`).join("")}</select></div><div></div></div>
     <div class="f2"><div class="f"><label>入会日</label><input id="fJoin" type="date" value="${esc(m.joinDate)}"></div>
     <div class="f"><label>状態</label><select id="fStatus">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${(m.status || "active") === k ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
@@ -2195,7 +2202,7 @@ async function saveMember(id) {
   if (!name) { alert("氏名を入力してください"); return; }
   const num = v => v === "" ? null : Number(v);
   const data = {
-    salonNo: $("fNo").value.trim(), host: $("fHost").value, parentId: $("fParent").value, noFee: $("fNoFee").checked, payWith: $("fPayWith").value, email: $("fEmail").value.trim(), phone: $("fPhone").value.trim(),
+    salonNo: $("fNo").value.trim(), host: $("fHost").value, mtgOn: $("fMtgOn").checked, parentId: $("fParent").value, noFee: $("fNoFee").checked, payWith: $("fPayWith").value, email: $("fEmail").value.trim(), phone: $("fPhone").value.trim(),
     name, kana: $("fKana").value.trim(), nick: $("fNick").value.trim(), course: $("fCourse").value,
     joinDate: $("fJoin").value, status: $("fStatus").value, leftDate: ["left", "leaving"].includes($("fStatus").value) ? $("fLeft").value : "",
     leaveReason: $("fLeaveReason").value.trim(), leaveLog: $("fLeaveLog").value.trim(),
@@ -2206,11 +2213,11 @@ async function saveMember(id) {
     referrer: $("fRefSel").value === "__other" ? $("fRef").value.trim() : "", contractStatus: $("fContract").value, contractDate: $("fContractDate").value,
   };
   const newId = id || uid();
-  const subChanged = (state.members[newId]?.parentId || "") !== data.parentId, old0Host = state.members[newId]?.host || "";
+  const subChanged = (state.members[newId]?.parentId || "") !== data.parentId, old0Host = (state.members[newId]?.host || "") + "|" + !!state.members[newId]?.mtgOn;
   state.members[newId] = { ...(state.members[newId] || { createdAt: Date.now() }), ...data };
   closeModal(); render(); toast("保存しました");
   await save(id ? "PATCH" : "PUT", `members/${newId}`, id ? data : state.members[newId]);
-  if ((old0Host !== (data.host || "")) && id) for (const mk of Object.keys(state.mtg || {})) if (state.mtg[mk]?.cfg?.open) await syncMtgAllow(mk);
+  if ((old0Host !== (data.host || "") + "|" + !!data.mtgOn) && id) for (const mk of Object.keys(state.mtg || {})) if (state.mtg[mk]?.cfg?.open) await syncMtgAllow(mk);
   if (subChanged && Object.keys(state.formLookup || {}).length) { if (!data.parentId) await ensureTokens(); await ensureLookup(); } // 共通URLの電話番号の対応表を更新
 }
 function delMember(id) {
