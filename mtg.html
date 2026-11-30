@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>GILD ミーティングのご予約</title>
+<meta name="description" content="GILDにご登録の電話番号でご本人確認のうえ、ご予約いただけます。">
+<meta property="og:title" content="GILD ミーティングのご予約">
+<meta property="og:description" content="GILDにご登録の電話番号でご本人確認のうえ、ご予約いただけます。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="GILD">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--sub:#6b6a66;--line:#e4e1d8;--gold:#a8843f;--gold-soft:#f3ecdd;--red:#b54a3c;--green:#3f7d5a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;font-size:16px;line-height:1.7}
+header{background:var(--ink);color:#fff;padding:16px 20px}
+.logo{font-weight:700;letter-spacing:.18em;font-size:18px}.logo span{color:var(--gold)}
+.logo small{font-weight:400;letter-spacing:.05em;font-size:12px;color:#bbb;margin-left:8px}
+main{max-width:640px;margin:0 auto;padding:18px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+h1{font-size:19px;margin:0 0 6px}
+h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--sub);font-size:14px}
+.choice{display:flex;flex-direction:column;gap:10px}
+.choice label{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;background:#fff}
+.choice input{margin-top:6px;transform:scale(1.25)}
+.choice label.on{border-color:var(--gold);background:var(--gold-soft)}
+.choice b{display:block}
+.item{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;position:relative;background:#fcfbf8}
+.item .del{position:absolute;top:8px;right:8px;border:0;background:none;color:var(--red);font-size:13px}
+.f{margin-bottom:10px}
+.f label{display:block;font-size:13px;color:var(--sub);margin-bottom:3px}
+input[type=text],input[type=tel],input[type=number],input[type=date],select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:inherit}
+textarea{min-height:80px}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:46px;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+.f2>*{min-width:0}
+.opt{color:var(--sub);font-weight:400;font-size:12px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg label{flex:1;min-width:90px;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:9px 6px;font-size:14px;color:var(--ink);background:#fff;cursor:pointer;margin:0}
+.seg label.on{border-color:var(--gold);background:var(--gold-soft);font-weight:700}
+.seg input{display:none}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;cursor:pointer}
+.add{border:1px dashed var(--gold);background:#fff;color:var(--gold);border-radius:8px;padding:10px;width:100%}
+.send{background:var(--ink);color:#fff;border:0;border-radius:10px;padding:14px;width:100%;font-size:17px;font-weight:700}
+.send:disabled{opacity:.5}
+.err{color:var(--red);font-size:14px;min-height:20px;margin:6px 0}
+.hidden{display:none!important}
+pre{white-space:pre-wrap;font-family:inherit;background:#faf9f5;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:14px}
+.line{background:#06c755;color:#fff;border:0;border-radius:10px;padding:14px;width:100%;font-weight:700;font-size:17px}
+.copy2{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px;width:100%}
+.prev{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fcfbf8}
+.prev .bt{display:flex;gap:8px;margin-top:8px}
+.prev .bt button{flex:1;padding:9px;border-radius:8px;font-size:14px}
+.ok{color:var(--green);font-weight:700}
+.confirm{border:1px solid var(--gold);background:var(--gold-soft);border-radius:10px;padding:12px 14px;margin-top:4px}
+.confirm .big{font-size:20px;font-weight:700;letter-spacing:.02em}
+@media (max-width:480px){.f2{grid-template-columns:1fr}}
+.desc{white-space:pre-wrap;font-size:15px}
+.q{margin-bottom:4px}.q h2 .req{color:var(--red);font-size:12px;font-weight:400;margin-left:6px}.q h2 .optl{color:var(--sub);font-size:12px;font-weight:400;margin-left:6px}
+.seg label{flex:1 1 30%}
+.mult label{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:6px;background:#fff;cursor:pointer}
+.mult label.on{border-color:var(--gold);background:var(--gold-soft)}
+.day{margin:14px 0 6px;font-weight:700;font-size:15px}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.slot{border:1px solid var(--line);border-radius:10px;padding:12px 8px;text-align:center;background:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.slot small{display:block;font-weight:400;color:var(--sub);font-size:12px}
+.slot.on{border-color:var(--gold);background:var(--gold-soft)}
+.slot.full{color:#bbb;background:#f3f2ee;cursor:default;text-decoration:line-through}
+.booked{border:2px solid var(--gold);background:var(--gold-soft);border-radius:12px;padding:16px;text-align:center}
+.booked .big{font-size:22px;font-weight:700;margin:4px 0}
+</style>
+</head>
+<body>
+<header><div class="logo">G<span>I</span>LD<small id="hTitle">ミーティングのご予約</small></div></header>
+<main>
+  <div id="loading" class="card sub"></div>
+  <div id="bad" class="card hidden"><h1>このURLは使えません</h1><p class="sub" id="badMsg">URLが途中で切れていないか確認してください。分からない場合は、運営までご連絡ください。</p></div>
+  <div id="intro" class="card hidden"><h1 id="title"></h1><p class="sub" style="margin:0">ご都合の良い日時を1つお選びください（1回1時間です）。<br>ご予約の変更・キャンセルは、ミーティングの前日まで、このURLから行っていただけます。</p></div>
+  <div id="phoneView" class="card hidden">
+    <h2>本人確認</h2>
+    <p class="sub">GILDにご登録の電話番号をご入力ください。</p>
+    <div class="f"><input type="tel" id="phone" inputmode="tel" autocomplete="tel" placeholder="例：09012345678"></div>
+    <div id="pick" class="hidden" style="margin-bottom:10px"></div>
+    <div class="err" id="perr"></div>
+    <button class="send" id="pbtn" onclick="checkPhone()">次へ</button>
+    <p class="sub" style="font-size:13px;margin-top:10px">入力した電話番号は本人確認のためだけに使い、保存しません。</p>
+  </div>
+  <div id="mainView" class="hidden">
+    <div class="card"><b><span id="who"></span>さん</b></div>
+    <div id="closedCard" class="card hidden" style="border-color:var(--red)"><h2>ただいま予約を受け付けていません</h2><p class="sub" style="margin:0">ご予約の変更などは、運営まで直接ご連絡ください。</p></div>
+    <div id="current"></div>
+    <div id="chooser" class="hidden">
+      <div class="card"><h2 id="chTitle">ご都合の良い日時をお選びください</h2><div id="slotList"></div>
+        <div class="choice" style="margin-top:16px"><label id="noneLabel"><input type="radio" name="nopick" id="noneRadio"><span><b>ご都合の合う日時がない</b><span class="sub">運営から個別にご連絡いたします</span></span></label></div>
+        <div id="noteArea" class="hidden" style="margin-top:10px"><div class="f"><label>ご都合の良い曜日・時間帯など（任意）</label><textarea id="noteText" placeholder="例：平日の21時以降なら大丈夫です"></textarea></div></div>
+      </div>
+      <div class="err" id="err"></div>
+      <button class="send" id="sendBtn" onclick="send()" disabled>この内容で予約する</button>
+      <button class="copy2 hidden" id="backBtn" style="margin-top:8px" onclick="render()">変更せずに戻る</button>
+    </div>
+  </div>
+</main>
+<script>
+const DB = "https://gild-members-default-rtdb.asia-southeast1.firebasedatabase.app";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const params = new URLSearchParams(location.search);
+const mk = params.get("m") || "";
+let token = params.get("t") || "", label = "", cfg = {}, slots = {}, taken = {}, myPick = null, choice = null;
+const get = async path => { const r = await fetch(`${DB}/gild/${path}.json`, { cache: "no-store" }); return r.ok ? await r.json() : null; };
+const WD = "日月火水木金土";
+const dLabel = d => { const x = new Date(d + "T00:00"); return `${x.getMonth() + 1}月${x.getDate()}日（${WD[x.getDay()]}）`; };
+const hh1 = t => { const [h, m] = t.split(":").map(Number); return `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`; };
+const today = () => new Date().toLocaleDateString("sv-SE");
+const canChange = sid => !slots[sid] || slots[sid].start.slice(0, 10) > today(); // 前日まで変更できる
+function showBad(msg) { ["loading", "phoneView", "mainView", "intro"].forEach(i => $(i).classList.add("hidden")); if (msg) $("badMsg").textContent = msg; $("bad").classList.remove("hidden"); }
+async function init() {
+  if (!/^\d{4}-\d{2}$/.test(mk)) return showBad();
+  $("title").textContent = `${Number(mk.slice(5))}月の個別ミーティングのご予約`; document.title = "GILD " + $("title").textContent;
+  try { cfg = await get(`mtg/${mk}/cfg`) || {}; } catch (e) { return showBad("読み込めませんでした。通信状況を確認して、もう一度開いてください。"); }
+  $("intro").classList.remove("hidden");
+  if (!token) { $("loading").classList.add("hidden"); $("phoneView").classList.remove("hidden"); return; }
+  if (!/^[a-z0-9]{16,40}$/.test(token)) return showBad();
+  await load();
+}
+async function load() {
+  try {
+    const [tk, ok, sl, tk2, pk] = await Promise.all([get(`formTokens/${token}`), get(`mtgAllow/${mk}/${token}`), get(`mtg/${mk}/slots`), get(`mtg/${mk}/taken`), get(`mtg/${mk}/pick/${token}`)]);
+    if (!tk || !tk.memberId) return showBad();
+    if (ok !== true) return showBad("このご予約の対象になっていません。分からない場合は、運営までご連絡ください。");
+    label = tk.label || ""; slots = sl || {}; taken = tk2 || {}; myPick = pk;
+    $("who").textContent = (label || "会員").replace(/さん$/, "");
+    $("loading").classList.add("hidden"); $("mainView").classList.remove("hidden");
+    render();
+  } catch (e) { showBad("読み込めませんでした。通信状況を確認して、もう一度開いてください。"); }
+}
+function render() {
+  choice = null; $("err").textContent = ""; $("sendBtn").disabled = true; $("noneRadio").checked = false; $("noneLabel").classList.remove("on"); $("noteArea").classList.add("hidden");
+  const has = myPick && myPick !== "none" && slots[myPick];
+  if (!cfg.open) { $("closedCard").classList.remove("hidden"); $("chooser").classList.add("hidden"); }
+  if (has) {
+    const s = slots[myPick], [d, t] = s.start.split("T");
+    $("current").innerHTML = `<div class="card"><div class="booked"><div class="sub">ご予約いただいている日時</div><div class="big">${dLabel(d)}</div><div class="big">${t}〜${hh1(t)}</div></div>
+      ${cfg.open && canChange(myPick) ? `<div style="display:flex;gap:8px;margin-top:12px"><button class="copy2" onclick="openChooser()">日時を変更する</button><button class="copy2" style="color:var(--red)" onclick="cancelBook()">キャンセルする</button></div>` : `<p class="sub" style="margin:10px 0 0">前日を過ぎたため、ここからは変更できません。変更が必要な場合は、運営まで直接ご連絡ください。</p>`}</div>`;
+    $("chooser").classList.add("hidden");
+  } else {
+    $("current").innerHTML = myPick === "none" ? `<div class="card"><p style="margin:0"><b>「ご都合の合う日時がない」とご回答いただいています。</b></p><p class="sub" style="margin:4px 0 0">運営から個別にご連絡いたします。下の日時でご都合が合えば、選び直していただけます。</p></div>` : "";
+    if (cfg.open) openChooser(true);
+  }
+}
+function openChooser(first) {
+  $("chooser").classList.remove("hidden"); $("backBtn").classList.toggle("hidden", !!first);
+  $("chTitle").textContent = first ? "ご都合の良い日時をお選びください" : "変更後の日時をお選びください";
+  const list = Object.entries(slots).map(([sid, x]) => ({ sid, ...x })).filter(x => x.start && x.start.slice(0, 10) > today()).sort((a, b) => a.start.localeCompare(b.start));
+  const byD = {}; list.forEach(x => (byD[x.start.slice(0, 10)] = byD[x.start.slice(0, 10)] || []).push(x));
+  const open = list.filter(x => !taken[x.sid] || x.sid === myPick).length;
+  $("slotList").innerHTML = list.length && open ? Object.entries(byD).map(([d, xs]) => `<div class="day">${dLabel(d)}</div><div class="slots">${xs.map(x => { const t = x.start.slice(11), full = taken[x.sid] && x.sid !== myPick, mine = x.sid === myPick;
+      return `<div class="slot ${full ? "full" : ""}" ${full || mine ? "" : `onclick="pickSlot('${x.sid}',this)"`}>${t}〜${hh1(t)}<small>${mine ? "ご予約中" : full ? "予約済み" : "空き"}</small></div>`; }).join("")}</div>`).join("")
+    : `<p class="sub">ただいま選べる日時がありません。下の「ご都合の合う日時がない」を選んでください。</p>`;
+  if (!first) $("chooser").scrollIntoView({ behavior: "smooth" });
+}
+function pickSlot(sid, el) {
+  choice = sid; document.querySelectorAll(".slot").forEach(x => x.classList.remove("on")); el.classList.add("on");
+  $("noneRadio").checked = false; $("noneLabel").classList.remove("on"); $("noteArea").classList.add("hidden");
+  const s = slots[sid], [d, t] = s.start.split("T"); $("sendBtn").textContent = `${dLabel(d)} ${t}〜 で予約する`; $("sendBtn").disabled = false; $("err").textContent = "";
+}
+document.addEventListener("change", e => { if (e.target.id !== "noneRadio") return; choice = "none"; document.querySelectorAll(".slot").forEach(x => x.classList.remove("on")); $("noneLabel").classList.add("on"); $("noteArea").classList.remove("hidden"); $("sendBtn").textContent = "この内容で送信する"; $("sendBtn").disabled = false; });
+async function patch(body) {
+  const r = await fetch(`${DB}/gild/mtg/${mk}.json`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(r.status);
+}
+const releaseOld = b => { if (myPick && myPick !== "none" && slots[myPick]) { b[`book/${myPick}`] = null; b[`taken/${myPick}`] = null; } return b; };
+async function send() {
+  if (!choice) return;
+  $("sendBtn").disabled = true; $("err").textContent = "";
+  const b = releaseOld({});
+  if (choice === "none") { b[`pick/${token}`] = "none"; b[`note/${token}`] = { text: $("noteText").value.trim().slice(0, 900), at: Date.now() }; }
+  else { b[`book/${choice}`] = token; b[`taken/${choice}`] = true; b[`pick/${token}`] = choice; }
+  try {
+    await patch(b); myPick = choice; if (choice !== "none") taken[choice] = true;
+    taken = await get(`mtg/${mk}/taken`) || taken; render(); scrollTo(0, 0);
+    if (choice !== "none") $("current").insertAdjacentHTML("afterbegin", `<div class="card"><h1 class="ok" style="margin:0">ご予約が完了しました</h1><p class="sub" style="margin:4px 0 0">当日はどうぞよろしくお願いいたします。</p></div>`);
+    else $("current").insertAdjacentHTML("afterbegin", `<div class="card"><h1 class="ok" style="margin:0">送信しました</h1><p class="sub" style="margin:4px 0 0">運営から個別にご連絡いたします。</p></div>`);
+  } catch (e) {
+    taken = await get(`mtg/${mk}/taken`).catch(() => taken) || taken; cfg = await get(`mtg/${mk}/cfg`).catch(() => cfg) || cfg;
+    if (!cfg.open) { render(); return; }
+    openChooser(true); $("err").textContent = "申し訳ありません。その日時はほかの方のご予約で埋まりました。別の日時をお選びください。"; $("sendBtn").disabled = true;
+  }
+}
+async function cancelBook() {
+  if (!confirm("ご予約をキャンセルしますか？")) return;
+  try { await patch(releaseOld({ [`pick/${token}`]: null })); taken = await get(`mtg/${mk}/taken`) || {}; myPick = null; render(); $("current").insertAdjacentHTML("afterbegin", `<div class="card"><p style="margin:0"><b>ご予約をキャンセルしました。</b></p></div>`); }
+  catch (e) { alert("キャンセルできませんでした。通信状況を確認して、もう一度お試しください。"); }
+}
+const normPhone = p => String(p || "").replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, "");
+async function phoneHash(p) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("gild:" + normPhone(p))); return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, "0")).join(""); }
+let tries = 0;
+async function checkPhone() {
+  const ph = normPhone($("phone").value); $("perr").textContent = "";
+  if (ph.length < 10) { $("perr").textContent = "電話番号を数字で入力してください"; return; }
+  if (++tries > 8) { $("perr").textContent = "入力回数が多すぎます。運営までご連絡ください"; return; }
+  $("pbtn").disabled = true;
+  try {
+    const r = await fetch(`${DB}/gild/formLookup/${await phoneHash(ph)}.json`);
+    const j = r.ok ? await r.json() : null;
+    const ts = Object.entries(j || {});
+    if (!ts.length) { $("perr").textContent = "登録されている電話番号と一致しませんでした。番号を確認するか、運営までご連絡ください。"; $("pbtn").disabled = false; return; }
+    const one = ts.length === 1;
+    $("pick").innerHTML = `<div class="confirm"><div class="sub" style="font-size:13px">電話番号</div><div class="big">${esc(fmtPhone(ph))}</div>
+      <div class="sub" style="font-size:13px;margin-top:8px">サロンでの登録名</div>
+      ${one ? `<div class="big">${esc(ts[0][1] || "（サロン名なし）")}</div>` : `<div class="sub" style="font-size:13px">この電話番号で${ts.length}つのアカウントが登録されています。回答するサロン名を選んでください。</div>`}</div>
+      ${one ? `<p style="margin:12px 0 8px;font-weight:700">この内容で合っていますか？</p>
+        <button class="send" onclick="goToken('${ts[0][0]}')">はい、回答に進む</button>`
+      : `<div class="choice" style="margin-top:10px">${ts.map(([t, l]) => `<label onclick="goToken('${t}')"><input type="radio" name="pk"><span><b>${esc(l || "（サロン名なし）")}</b><span class="sub">このアカウントで回答する</span></span></label>`).join("")}</div>`}
+      <button class="copy2" style="margin-top:10px" onclick="resetPhone()">違う（電話番号を入力し直す）</button>
+      <p class="sub" style="font-size:13px;margin-top:8px">ご自身ではない場合や、サロン名が違う場合は、回答せずに運営までご連絡ください。</p>`;
+    $("pick").classList.remove("hidden"); $("pbtn").classList.add("hidden"); $("phone").disabled = true;
+  } catch (e) { $("perr").textContent = "確認できませんでした。通信状況を確認して、もう一度お試しください。"; $("pbtn").disabled = false; }
+}
+function fmtPhone(p) { return p.length === 11 ? `${p.slice(0, 3)}-${p.slice(3, 7)}-${p.slice(7)}` : p.length === 10 ? `${p.slice(0, 2)}-${p.slice(2, 6)}-${p.slice(6)}` : p; }
+function resetPhone() { $("pick").classList.add("hidden"); $("pbtn").classList.remove("hidden"); $("pbtn").disabled = false; $("phone").disabled = false; $("phone").value = ""; $("phone").focus(); }
+function goToken(t) {
+  token = t; history.replaceState(null, "", location.pathname + "?m=" + mk + "&t=" + t);
+  $("phoneView").classList.add("hidden"); $("loading").classList.remove("hidden"); load();
+}
+init();
+</script>
+</body>
+</html>
