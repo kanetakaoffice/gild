@@ -661,6 +661,7 @@ function renderHome() {
     ${stat(`${Number(k.slice(5))}月の月額 未払い`, unpaid.length, "人", "支払い画面へ →", "go('pay')", unpaid.length ? "red" : "")}
     ${stat("GAIN未入金", arrTotal.toLocaleString(), "円", `${arrOpen.length}件${arrOpen.filter(amtUnknown).length ? `・金額未確定 ${arrOpen.filter(amtUnknown).length}件` : ""}`, "go('arrears')", arrTotal ? "red" : "")}
   </div>
+  ${svNewAll().map(x => `<div class="card rowlink" style="border-color:#c9dbc9;background:#f1f7f2;margin:0 0 16px;padding:14px 16px" onclick="ui.svSel='${x.id}';go('surveys')"><b>フォーム「${esc(x.title)}」に新しい回答が ${x.nw}件 あります</b><span class="meta">　回答 ${x.n} / ${x.all}人　押すと回答を開きます →</span></div>`).join("")}
   ${pendingSubs() ? `<div class="card rowlink" style="border-color:#ecd3a9;background:#fdf8ef;margin:0 0 16px;padding:14px 16px" onclick="go('arrears')"><b>GAIN未入金の回答フォームに、未処理の回答が ${pendingSubs()}件 あります</b><span class="meta">　押すとGAIN未入金の画面を開きます →</span></div>` : ""}
   <div class="hgrid">
     <div>
@@ -1877,6 +1878,16 @@ function svLatest(id) { // token → 最新の回答
   return out;
 }
 const svTargets = id => Object.keys(state.surveyAllow?.[id] || {}).map(t => ({ t, m: state.members[state.formTokens[t]?.memberId] })).filter(x => x.m).map(x => ({ ...x, m: { id: state.formTokens[x.t].memberId, ...x.m } }));
+// ホームのお知らせ用：このブラウザで最後にフォームを開いたあとに届いた回答の数
+const svSeen = id => { try { return Number(localStorage.getItem("gildSvSeen_" + id) || 0); } catch (e) { return 0; } };
+const svMarkSeen = id => { try { localStorage.setItem("gildSvSeen_" + id, String(Date.now())); } catch (e) {} };
+function svNewAll() {
+  return svArr().filter(sv => !sv.closed).map(sv => {
+    const seen = svSeen(sv.id), tg = svTargets(sv.id), ans = svLatest(sv.id);
+    const nw = tg.reduce((a, x) => a + Object.values(state.surveyAns?.[sv.id]?.[x.t] || {}).filter(r => (r.at || 0) > seen).length, 0);
+    return { id: sv.id, title: sv.title || "（無題）", nw, n: tg.filter(x => ans[x.t]).length, all: tg.length };
+  }).filter(x => x.nw);
+}
 const svName = m => `${m.salonNo ? m.salonNo + " " : ""}${m.nick || m.name}`;
 function svAnsText(q, v) { if (v == null || v === "" || (Array.isArray(v) && !v.length)) return ""; return Array.isArray(v) ? v.join("・") : String(v); }
 function renderSurveys() {
@@ -1894,6 +1905,7 @@ function renderSurveys() {
     : `<div class="card empty">まだフォームはありません。「＋ フォームを作る」から作れます。</div>`}`;
 }
 function renderSurvey(id) {
+  svMarkSeen(id);
   const sv = { id, ...state.surveys[id] }, qs = svQs(sv), ans = svLatest(id), tg = svTargets(id).sort((a, b) => byNo(a.m, b.m));
   const done = tg.filter(x => ans[x.t]), not = tg.filter(x => !ans[x.t]), f = ui.svTab || "sum";
   const late = sv.deadline && Date.now() > new Date(sv.deadline).getTime();
