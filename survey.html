@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>GILD アンケート</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--sub:#6b6a66;--line:#e4e1d8;--gold:#a8843f;--gold-soft:#f3ecdd;--red:#b54a3c;--green:#3f7d5a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;font-size:16px;line-height:1.7}
+header{background:var(--ink);color:#fff;padding:16px 20px}
+.logo{font-weight:700;letter-spacing:.18em;font-size:18px}.logo span{color:var(--gold)}
+.logo small{font-weight:400;letter-spacing:.05em;font-size:12px;color:#bbb;margin-left:8px}
+main{max-width:640px;margin:0 auto;padding:18px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+h1{font-size:19px;margin:0 0 6px}
+h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--sub);font-size:14px}
+.choice{display:flex;flex-direction:column;gap:10px}
+.choice label{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;background:#fff}
+.choice input{margin-top:6px;transform:scale(1.25)}
+.choice label.on{border-color:var(--gold);background:var(--gold-soft)}
+.choice b{display:block}
+.item{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;position:relative;background:#fcfbf8}
+.item .del{position:absolute;top:8px;right:8px;border:0;background:none;color:var(--red);font-size:13px}
+.f{margin-bottom:10px}
+.f label{display:block;font-size:13px;color:var(--sub);margin-bottom:3px}
+input[type=text],input[type=tel],input[type=number],input[type=date],select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:inherit}
+textarea{min-height:80px}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:46px;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+.f2>*{min-width:0}
+.opt{color:var(--sub);font-weight:400;font-size:12px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg label{flex:1;min-width:90px;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:9px 6px;font-size:14px;color:var(--ink);background:#fff;cursor:pointer;margin:0}
+.seg label.on{border-color:var(--gold);background:var(--gold-soft);font-weight:700}
+.seg input{display:none}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;cursor:pointer}
+.add{border:1px dashed var(--gold);background:#fff;color:var(--gold);border-radius:8px;padding:10px;width:100%}
+.send{background:var(--ink);color:#fff;border:0;border-radius:10px;padding:14px;width:100%;font-size:17px;font-weight:700}
+.send:disabled{opacity:.5}
+.err{color:var(--red);font-size:14px;min-height:20px;margin:6px 0}
+.hidden{display:none!important}
+pre{white-space:pre-wrap;font-family:inherit;background:#faf9f5;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:14px}
+.line{background:#06c755;color:#fff;border:0;border-radius:10px;padding:14px;width:100%;font-weight:700;font-size:17px}
+.copy2{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px;width:100%}
+.prev{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fcfbf8}
+.prev .bt{display:flex;gap:8px;margin-top:8px}
+.prev .bt button{flex:1;padding:9px;border-radius:8px;font-size:14px}
+.ok{color:var(--green);font-weight:700}
+.confirm{border:1px solid var(--gold);background:var(--gold-soft);border-radius:10px;padding:12px 14px;margin-top:4px}
+.confirm .big{font-size:20px;font-weight:700;letter-spacing:.02em}
+@media (max-width:480px){.f2{grid-template-columns:1fr}}
+.desc{white-space:pre-wrap;font-size:15px}
+.q{margin-bottom:4px}.q h2 .req{color:var(--red);font-size:12px;font-weight:400;margin-left:6px}.q h2 .optl{color:var(--sub);font-size:12px;font-weight:400;margin-left:6px}
+.seg label{flex:1 1 30%}
+.mult label{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:6px;background:#fff;cursor:pointer}
+.mult label.on{border-color:var(--gold);background:var(--gold-soft)}
+</style>
+</head>
+<body>
+<header><div class="logo">G<span>I</span>LD<small id="hTitle">アンケート</small></div></header>
+<main>
+  <div id="loading" class="card sub">読み込み中です…</div>
+  <div id="bad" class="card hidden"><h1>このURLは使えません</h1><p class="sub" id="badMsg">URLが途中で切れていないか確認してください。分からない場合は、運営までご連絡ください。</p></div>
+  <div id="intro" class="card hidden"><h1 id="title"></h1><div class="desc sub" id="desc"></div><p class="sub" id="dl" style="margin:8px 0 0"></p></div>
+  <div id="phoneView" class="card hidden">
+    <h2>本人確認</h2>
+    <p class="sub">GILDに登録している電話番号を入力してください。</p>
+    <div class="f"><input type="tel" id="phone" inputmode="tel" autocomplete="tel" placeholder="例：09012345678"></div>
+    <div id="pick" class="hidden" style="margin-bottom:10px"></div>
+    <div class="err" id="perr"></div>
+    <button class="send" id="pbtn" onclick="checkPhone()">次へ</button>
+    <p class="sub" style="font-size:13px;margin-top:10px">入力した電話番号は本人確認のためだけに使い、保存しません。</p>
+  </div>
+  <div id="formView" class="hidden">
+    <div class="card"><b><span id="who"></span>さん</b><div id="prevNote" class="sub hidden" style="margin-top:4px"></div></div>
+    <div id="closedCard" class="card hidden" style="border-color:var(--red)"><h2>受付は終了しました</h2><p class="sub" style="margin:0">変更がある場合は、運営まで直接ご連絡ください。</p></div>
+    <div id="qs"></div>
+    <div id="lateNote" class="card hidden" style="border-color:var(--gold);background:var(--gold-soft)"><p class="sub" style="margin:0;color:var(--ink)">回答の期限を過ぎていますが、送信はできます。</p></div>
+    <div class="err" id="err"></div>
+    <button class="send" id="sendBtn" onclick="send()">送信する</button>
+    <p class="sub" style="text-align:center;margin-top:8px">回答はGILD運営だけが確認します。予定が変わった場合は、同じURLから回答し直せます。</p>
+  </div>
+  <div id="doneView" class="hidden"><div class="card"><h1 class="ok">送信しました</h1><p class="sub">ご回答ありがとうございます。予定が変わった場合は、同じURLからもう一度回答してください（最新の回答で集計します）。</p><pre id="summary"></pre></div></div>
+</main>
+<script>
+const DB = "https://gild-members-default-rtdb.asia-southeast1.firebasedatabase.app";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const params = new URLSearchParams(location.search);
+const sid = params.get("s") || "";
+let token = params.get("t") || "", label = "", sv = null;
+const fmtDL = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}（${"日月火水木金土"[d.getDay()]}）${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const get = async path => { const r = await fetch(`${DB}/gild/${path}.json`); return r.ok ? await r.json() : null; };
+function showBad(msg) { $("loading").classList.add("hidden"); $("phoneView").classList.add("hidden"); $("formView").classList.add("hidden"); if (msg) $("badMsg").textContent = msg; $("bad").classList.remove("hidden"); }
+async function init() {
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(sid)) return showBad();
+  try { sv = await get(`surveys/${sid}`); } catch (e) { sv = null; }
+  if (!sv) return showBad("このアンケートは見つかりませんでした。運営までご連絡ください。");
+  document.title = "GILD " + sv.title; $("hTitle").textContent = sv.title; $("title").textContent = sv.title; $("desc").textContent = sv.desc || "";
+  $("dl").textContent = sv.deadline ? `回答は ${fmtDL(sv.deadline)} までにお願いします。` : "";
+  $("intro").classList.remove("hidden");
+  if (!token) { $("loading").classList.add("hidden"); $("phoneView").classList.remove("hidden"); return; }
+  if (!/^[a-z0-9]{16,40}$/.test(token)) return showBad();
+  try {
+    const [tk, ok, prev] = await Promise.all([get(`formTokens/${token}`), get(`surveyAllow/${sid}/${token}`), get(`surveyAns/${sid}/${token}`)]);
+    if (!tk || !tk.memberId) return showBad();
+    if (ok !== true) return showBad("このアンケートの回答の対象になっていません。分からない場合は、運営までご連絡ください。");
+    label = tk.label || ""; $("who").textContent = (label || "会員").replace(/さん$/, "");
+    const last = Object.values(prev || {}).sort((a, b) => b.at - a.at)[0];
+    renderQs(last?.answers || {});
+    if (last) { $("prevNote").textContent = `${new Date(last.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} に回答済みです。変更がある場合は、直して送信してください。`; $("prevNote").classList.remove("hidden"); }
+    $("loading").classList.add("hidden"); $("formView").classList.remove("hidden");
+    if (sv.closed) { $("closedCard").classList.remove("hidden"); $("sendBtn").classList.add("hidden"); document.querySelectorAll("#qs input,#qs textarea").forEach(e => e.disabled = true); }
+    else if (sv.deadline && Date.now() > new Date(sv.deadline).getTime()) $("lateNote").classList.remove("hidden");
+  } catch (e) { showBad("読み込めませんでした。通信状況を確認して、もう一度開いてください。"); }
+}
+const qsOf = () => (sv.questions || []).filter(Boolean);
+function renderQs(prev) {
+  $("qs").innerHTML = qsOf().map((q, i) => {
+    const v = prev[q.id], head = `<h2>${i + 1}. ${esc(q.label)}${q.required ? `<span class="req">必須</span>` : `<span class="optl">任意</span>`}</h2>`;
+    if (q.type === "single") return `<div class="card q">${head}<div class="seg">${(q.options || []).map(o => `<label class="${v === o ? "on" : ""}"><input type="radio" name="${q.id}" value="${esc(o)}" ${v === o ? "checked" : ""}>${esc(o)}</label>`).join("")}</div></div>`;
+    if (q.type === "multi") return `<div class="card q">${head}<div class="mult">${(q.options || []).map(o => { const on = Array.isArray(v) && v.includes(o); return `<label class="${on ? "on" : ""}"><input type="checkbox" name="${q.id}" value="${esc(o)}" ${on ? "checked" : ""}>${esc(o)}</label>`; }).join("")}</div></div>`;
+    if (q.type === "number") return `<div class="card q">${head}<input type="number" inputmode="numeric" min="0" id="a_${q.id}" value="${esc(v ?? "")}"></div>`;
+    return `<div class="card q">${head}<textarea id="a_${q.id}">${esc(v ?? "")}</textarea></div>`;
+  }).join("");
+}
+document.addEventListener("change", e => { $("err").textContent = ""; const l = e.target.closest(".seg label, .mult label"); if (!l) return; l.parentElement.querySelectorAll("label").forEach(x => x.classList.toggle("on", x.querySelector("input").checked)); });
+function collect() {
+  const a = {}, miss = [];
+  qsOf().forEach((q, i) => {
+    let v;
+    if (q.type === "single") v = document.querySelector(`input[name="${q.id}"]:checked`)?.value || "";
+    else if (q.type === "multi") v = [...document.querySelectorAll(`input[name="${q.id}"]:checked`)].map(x => x.value);
+    else v = ($("a_" + q.id).value || "").trim().slice(0, 1000);
+    if (q.type === "number" && v !== "") v = Number(v);
+    if (q.required && (v === "" || (Array.isArray(v) && !v.length))) miss.push(i + 1);
+    if (!(v === "" || (Array.isArray(v) && !v.length))) a[q.id] = v;
+  });
+  return { a, miss };
+}
+async function send() {
+  const { a, miss } = collect(); $("err").textContent = "";
+  if (miss.length) { $("err").textContent = `${miss.join("・")}番の質問に答えてください`; return; }
+  const summary = [`【${sv.title}】${label}`, ...qsOf().map((q, i) => `${i + 1}. ${q.label}：${Array.isArray(a[q.id]) ? a[q.id].join("・") : a[q.id] ?? "（未記入）"}`)].join("\n");
+  $("sendBtn").disabled = true;
+  try {
+    const r = await fetch(`${DB}/gild/surveyAns/${sid}/${token}.json`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers: a, at: Date.now(), summary: summary.slice(0, 4900) }) });
+    if (!r.ok) throw new Error(r.status);
+    $("summary").textContent = summary; $("formView").classList.add("hidden"); $("intro").classList.add("hidden"); $("doneView").classList.remove("hidden"); scrollTo(0, 0);
+  } catch (e) { $("err").textContent = sv.closed ? "受付は終了しています" : "送信できませんでした。通信状況を確認して、もう一度お試しください。"; $("sendBtn").disabled = false; }
+}
+const normPhone = p => String(p || "").replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, "");
+async function phoneHash(p) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("gild:" + normPhone(p))); return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, "0")).join(""); }
+let tries = 0;
+async function checkPhone() {
+  const ph = normPhone($("phone").value); $("perr").textContent = "";
+  if (ph.length < 10) { $("perr").textContent = "電話番号を数字で入力してください"; return; }
+  if (++tries > 8) { $("perr").textContent = "入力回数が多すぎます。運営までご連絡ください"; return; }
+  $("pbtn").disabled = true;
+  try {
+    const r = await fetch(`${DB}/gild/formLookup/${await phoneHash(ph)}.json`);
+    const j = r.ok ? await r.json() : null;
+    const ts = Object.entries(j || {});
+    if (!ts.length) { $("perr").textContent = "登録されている電話番号と一致しませんでした。番号を確認するか、運営までご連絡ください。"; $("pbtn").disabled = false; return; }
+    const one = ts.length === 1;
+    $("pick").innerHTML = `<div class="confirm"><div class="sub" style="font-size:13px">電話番号</div><div class="big">${esc(fmtPhone(ph))}</div>
+      <div class="sub" style="font-size:13px;margin-top:8px">サロンでの登録名</div>
+      ${one ? `<div class="big">${esc(ts[0][1] || "（サロン名なし）")}</div>` : `<div class="sub" style="font-size:13px">この電話番号で${ts.length}つのアカウントが登録されています。回答するサロン名を選んでください。</div>`}</div>
+      ${one ? `<p style="margin:12px 0 8px;font-weight:700">この内容で合っていますか？</p>
+        <button class="send" onclick="goToken('${ts[0][0]}')">はい、回答に進む</button>`
+      : `<div class="choice" style="margin-top:10px">${ts.map(([t, l]) => `<label onclick="goToken('${t}')"><input type="radio" name="pk"><span><b>${esc(l || "（サロン名なし）")}</b><span class="sub">このアカウントで回答する</span></span></label>`).join("")}</div>`}
+      <button class="copy2" style="margin-top:10px" onclick="resetPhone()">違う（電話番号を入力し直す）</button>
+      <p class="sub" style="font-size:13px;margin-top:8px">ご自身ではない場合や、サロン名が違う場合は、回答せずに運営までご連絡ください。</p>`;
+    $("pick").classList.remove("hidden"); $("pbtn").classList.add("hidden"); $("phone").disabled = true;
+  } catch (e) { $("perr").textContent = "確認できませんでした。通信状況を確認して、もう一度お試しください。"; $("pbtn").disabled = false; }
+}
+function fmtPhone(p) { return p.length === 11 ? `${p.slice(0, 3)}-${p.slice(3, 7)}-${p.slice(7)}` : p.length === 10 ? `${p.slice(0, 2)}-${p.slice(2, 6)}-${p.slice(6)}` : p; }
+function resetPhone() { $("pick").classList.add("hidden"); $("pbtn").classList.remove("hidden"); $("pbtn").disabled = false; $("phone").disabled = false; $("phone").value = ""; $("phone").focus(); }
+function goToken(t) {
+  token = t; history.replaceState(null, "", location.pathname + "?s=" + sid + "&t=" + t);
+  $("phoneView").classList.add("hidden"); $("loading").classList.remove("hidden"); init();
+}
+
+init();
+</script>
+</body>
+</html>
