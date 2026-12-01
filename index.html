@@ -70,6 +70,7 @@ h3{font-size:15px;margin:0 0 8px}
 .t-red{background:var(--red-soft);color:var(--red)}
 .t-gray{background:#eee;color:#777}
 .t-blue{background:#e3edf5;color:#3d6a8f}
+.sttap{cursor:pointer}.sttap:hover{filter:brightness(.95);text-decoration:underline}
 .t-green{background:var(--green-soft);color:var(--green)}
 .t-orange{background:#fbefdc;color:#a8661c}
 
@@ -983,7 +984,7 @@ function arrTable(list, memberId) {
       <td>${x.date ? fmtDY(x.date) : `<span class="tag t-orange">日付不明</span>`}</td><td class="itemcol"><div>${esc(x.item)}</div>${splitNote(x.note)[0] ? `<div class="notecol" title="押すと全文を表示" onclick="this.classList.toggle('open')">${esc(splitNote(x.note)[0])}</div>` : ""}</td>
       <td style="text-align:right">${x.qty ?? ""}</td>${hasUnit ? `<td style="text-align:right">${x.unitPrice != null ? Number(x.unitPrice).toLocaleString() : ""}</td>` : ""}
       <td style="text-align:right">${amtUnknown(x) ? `<span class="tag t-orange">金額未確定</span>` : `<b>${arrAmt(x).toLocaleString()}</b>`}</td>
-      <td>${x.status === "settled" ? `<span class="tag t-green">精算済み</span><div class="meta">${fmtD(x.settledDate)}${x.settledBy ? " " + esc(x.settledBy) : ""}</div>` : `<span class="tag t-red">未入金</span>`}</td>
+      <td>${x.status === "settled" ? `<span class="tag t-green sttap" title="押すと未入金に戻せます" onclick="quickSettle('${x.id}')">精算済み</span><div class="meta">${fmtD(x.settledDate)}${x.settledBy ? " " + esc(x.settledBy) : ""}</div>` : `<span class="tag t-red sttap" title="押すと精算済みにできます" onclick="quickSettle('${x.id}')">未入金 ›</span>`}</td>
       <td style="white-space:normal">${evCell(x)}</td>
       <td class="noprint"><button class="btn sm" onclick="openArrear('${memberId || x.memberId}','${x.id}')">編集</button></td></tr>`).join("")}
   </table></div></div>`;
@@ -1092,6 +1093,25 @@ function openArrear(memberId, aid) {
   document.querySelectorAll(".aEv").forEach(e => e.onchange = evSync); evSync();
   const sync = () => { const s = $("aSt").value === "settled"; $("aSetWrap").classList.toggle("hidden", !s); $("aByWrap").classList.toggle("hidden", !s); };
   $("aSt").onchange = () => { if ($("aSt").value === "settled" && !$("aSetDate").value) $("aSetDate").value = todayStr(); sync(); }; sync();
+}
+function quickSettle(aid) {
+  const x = state.arrears[aid]; if (!x) return;
+  const m = state.members[x.memberId] || {}, info = `<p style="margin:0 0 12px"><b>${esc(x.item)}</b>　${x.qty != null ? x.qty + "個　" : ""}${amtUnknown(x) ? `<span class="tag t-orange">金額未確定</span>` : arrAmt(x).toLocaleString() + "円"}<br><span class="meta">${esc(m.name || "")}${m.nick ? "（" + esc(m.nick) + "）" : ""}</span></p>`;
+  if (x.status === "settled") return modal(`<h3>精算済みの取り消し</h3>${info}<p class="hint">精算日：${fmtDY(x.settledDate)}${x.settledBy ? "　" + esc(x.settledBy) : ""}</p>
+    <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn danger" onclick="doQuickSettle('${aid}',false)">未入金に戻す</button></div>`);
+  const used = [...new Set(Object.values(state.arrears).map(a => a.settledBy).filter(Boolean))].slice(0, 6);
+  modal(`<h3>精算済みにしますか？</h3>${info}
+    <div class="f2"><div class="f"><label>精算日</label><input id="qsDate" type="date" value="${todayStr()}"></div>
+    <div class="f"><label>誰が精算したか（任意）</label><input id="qsBy" value="${esc(ui.qsBy || "")}" placeholder="例：HAK立替、GAINから回収"></div></div>
+    ${used.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 8px">${used.map(u => `<button class="btn sm" onclick="$('qsBy').value=this.textContent">${esc(u)}</button>`).join("")}</div>` : ""}
+    <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="doQuickSettle('${aid}',true)">精算済みにする</button></div>`);
+}
+async function doQuickSettle(aid, on) {
+  const data = on ? { status: "settled", settledDate: $("qsDate").value || todayStr(), settledBy: $("qsBy").value.trim() } : { status: "unpaid", settledDate: "", settledBy: "" };
+  if (on) ui.qsBy = data.settledBy;
+  Object.assign(data, { updatedAt: Date.now(), by: auth?.email || "demo" });
+  Object.assign(state.arrears[aid], data); closeModal(); render(); toast(on ? "精算済みにしました" : "未入金に戻しました");
+  await save("PATCH", `arrears/${aid}`, data);
 }
 async function saveArrear(aid, cont) {
   const memberId = $("aMem").value, date = $("aDate").value, item = $("aItem").value.trim(), amt = $("aAmt").value;
