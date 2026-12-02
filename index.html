@@ -70,6 +70,8 @@ h3{font-size:15px;margin:0 0 8px}
 .t-red{background:var(--red-soft);color:var(--red)}
 .t-gray{background:#eee;color:#777}
 .t-blue{background:#e3edf5;color:#3d6a8f}
+.svlist td{vertical-align:top}.svlist th,.svlist td.svtxt{white-space:normal!important}.svlist .svtxt{width:300px;min-width:300px;max-width:300px}
+.svclamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;border-radius:6px;white-space:normal;word-break:break-all}.svclamp:hover{background:#f3efe6}
 .sttap{cursor:pointer}.sttap:hover{filter:brightness(.95);text-decoration:underline}
 .t-green{background:var(--green-soft);color:var(--green)}
 .t-orange{background:#fbefdc;color:#a8661c}
@@ -1942,12 +1944,13 @@ function renderSurvey(id) {
     const rs = done.filter(x => svAnsText(q, ans[x.t].answers?.[q.id]));
     return `<div class="card svq svtext"><h3>${esc(q.label)}<span class="cnt">${rs.length}</span></h3>${rs.length ? rs.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><span class="meta">${esc(svName(x.m))}</span><div style="white-space:pre-wrap">${esc(ans[x.t].answers[q.id])}</div></div></div>`).join("") : `<div class="empty" style="padding:6px 0">記入なし</div>`}</div>`;
   }).join("");
-  const table = `<div class="card"><div class="scroll"><table class="tbl"><tr><th>会員</th>${qs.map(q => `<th>${esc(q.label)}</th>`).join("")}<th>回答日時</th></tr>
-    ${done.map(x => `<tr><td><a href="javascript:void 0" onclick="go('detail','${x.m.id}')">${esc(svName(x.m))}</a>${ans[x.t].count > 1 ? ` <span class="tag t-gray">${ans[x.t].count}回目</span>` : ""}</td>${qs.map(q => `<td style="white-space:pre-wrap">${esc(svAnsText(q, ans[x.t].answers?.[q.id]))}</td>`).join("")}<td class="meta">${new Date(ans[x.t].at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td></tr>`).join("")}</table></div></div>`;
+  const table = `<div class="card"><div class="scroll"><table class="tbl svlist"><tr><th>会員</th>${qs.map(q => `<th class="${q.type === "text" ? "svtxt" : ""}">${esc(q.label)}</th>`).join("")}<th>回答日時</th></tr>
+    ${done.map(x => `<tr><td><a href="javascript:void 0" onclick="go('detail','${x.m.id}')">${esc(svName(x.m))}</a>${ans[x.t].count > 1 ? ` <span class="tag t-gray">${ans[x.t].count}回目</span>` : ""}</td>${qs.map(q => { const v = svAnsText(q, ans[x.t].answers?.[q.id]);
+      return q.type === "text" ? `<td class="svtxt">${v ? `<div class="svclamp" title="押すと全文を表示" onclick="openSvText('${id}','${x.t}','${q.id}')">${esc(v.replace(/\s*\n+\s*/g, " "))}</div>${v.length > 40 || v.includes("\n") ? `<div class="meta" style="cursor:pointer;color:var(--gold)" onclick="openSvText('${id}','${x.t}','${q.id}')">全文を見る ›</div>` : ""}` : ""}</td>` : `<td style="white-space:pre-wrap">${esc(v)}</td>`; }).join("")}<td class="meta">${new Date(ans[x.t].at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td></tr>`).join("")}</table></div></div>`;
   const notHtml = `<div class="card"><div class="dhead" style="margin-bottom:6px"><h3 style="margin:0">未回答<span class="cnt">${not.length}</span></h3>${not.length ? `<button class="btn sm" style="margin-left:auto" onclick="copyText(svNotText('${id}'),this)">名前をコピー</button>` : ""}</div>
     ${not.length ? not.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${x.m.id}')">${esc(svName(x.m))}</a> <span class="meta">${esc(x.m.name)}</span></div></div>`).join("") : `<div class="empty">全員が回答しました</div>`}</div>`;
   const tab = (k, l) => `<button class="chip ${f === k ? "on" : ""}" onclick="ui.svTab='${k}';renderSurveys()">${l}</button>`;
-  $("v-surveys").innerHTML = pbar(esc(sv.title || "（無題）"), `<button class="btn" onclick="ui.svSel=null;renderSurveys()">← 一覧へ</button><button class="btn" onclick="openSurvey('${id}')">編集</button><button class="btn gold" onclick="openSvLinks('${id}')">送るURL・案内文</button>`) + `
+  $("v-surveys").innerHTML = pbar(esc(sv.title || "（無題）"), `<button class="btn" onclick="ui.svSel=null;renderSurveys()">← 一覧へ</button><button class="btn" onclick="openSurvey('${id}')">編集</button>${(() => { const n = svUnshared(id).length; return `<button class="btn ${n ? "pri" : ""}" onclick="openSvShare('${id}')">運営LINEに共有${n ? `（新しい回答 ${n}件）` : ""}</button>`; })()}<button class="btn gold" onclick="openSvLinks('${id}')">送るURL・案内文</button>`) + `
   <div class="grid3" style="margin-bottom:14px">
     <div class="card stat"><div class="hint">回答済み</div><div class="num">${done.length}<small> / ${tg.length}人</small></div>${not.length ? `<div class="meta red">未回答 ${not.length}人</div>` : ""}</div>
     <div class="card stat"><div class="hint">回答期限</div><div class="num" style="font-size:20px">${sv.deadline ? new Date(sv.deadline).toLocaleString("ja-JP", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }) : "なし"}</div>${late && !sv.closed ? `<div class="meta" style="color:#a8661c">期限を過ぎています（回答はまだ受け付けています）</div>` : ""}</div>
@@ -1955,6 +1958,51 @@ function renderSurvey(id) {
   </div>
   <div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${tab("sum", "集計")}${tab("list", `回答の一覧（${done.length}）`)}${tab("not", `未回答（${not.length}）`)}<button class="btn sm" style="margin-left:auto" onclick="copyText(svSumText('${id}'),this)">集計をコピー</button></div>
   ${f === "sum" ? `<div class="svgrid">${sum}</div>` : f === "list" ? table : notHtml}`;
+}
+// 運営のグループLINEに、まだ共有していない回答をまとめて送る（sharedAt＝最後に共有した時刻。全員の画面で共通）
+function svUnshared(id, all) {
+  const sv = state.surveys[id] || {}, ans = svLatest(id), at = all ? 0 : (sv.sharedAt || 0);
+  return svTargets(id).filter(x => ans[x.t] && ans[x.t].at > at).sort((a, b) => byNo(a.m, b.m)).map(x => ({ ...x, a: ans[x.t] }));
+}
+const svShortLabel = l => { const t = (l || "").replace(/に?ご?参加.*$/, "").replace(/(が|は)?(ございましたら|ありましたら|あれば).*$/, "").replace(/^そのほか[、,]\s*/, "").replace(/[（(].*?[)）]/g, "").replace(/[？?。]$/, "").trim(); return t && t.length <= 14 ? t : (t || l || "").slice(0, 14) + "…"; };
+function svShareText(id, all) {
+  const sv = state.surveys[id], qs = svQs(sv), list = svUnshared(id, all), ans = svLatest(id), tg = svTargets(id);
+  const sq = qs.filter(q => q.type === "single" || q.type === "multi"), tq = qs.filter(q => q.type === "text" || q.type === "number");
+  const choice = x => sq.map(q => { const v = svAnsText(q, x.a.answers?.[q.id]); return v ? `${svShortLabel(q.label)} ${v.replace(/（.*?）/g, "").replace(/します$/, "")}` : ""; }).filter(Boolean).join("／");
+  const msgs = list.filter(x => tq.some(q => svAnsText(q, x.a.answers?.[q.id]))), only = list.filter(x => !msgs.includes(x));
+  const L = [`【${sv.title}】${all ? "これまでの回答" : "新しい回答"} ${list.length}件`];
+  if (msgs.length) { L.push("", "■書き込みあり（必要に応じて返信をお願いします）");
+    msgs.forEach(x => { L.push(`・${svName(x.m)}${x.a.count > 1 ? "（回答を変更）" : ""}　${choice(x)}`);
+      tq.forEach(q => { const v = svAnsText(q, x.a.answers?.[q.id]); if (v) L.push(`　${tq.length > 1 ? "〈" + svShortLabel(q.label) + "〉" : ""}${v.replace(/\n+/g, "\n　")}`); }); }); }
+  if (only.length) { L.push("", "■出欠のみ"); only.forEach(x => L.push(`・${svName(x.m)}${x.a.count > 1 ? "（回答を変更）" : ""}　${choice(x)}`)); }
+  const done = tg.filter(x => ans[x.t]);
+  L.push("", `■今の集計（回答 ${done.length}／${tg.length}人）`);
+  sq.forEach(q => { const c = {}; done.forEach(x => { const v = ans[x.t].answers?.[q.id]; (Array.isArray(v) ? v : v ? [v] : []).forEach(o => c[o] = (c[o] || 0) + 1); });
+    L.push(`${svShortLabel(q.label)}：${(q.options || []).map(o => `${o.replace(/（.*?）/g, "").replace(/します$/, "")} ${c[o] || 0}人`).join("・")}`); });
+  return L.join("\n");
+}
+function openSvShare(id, all) {
+  const sv = state.surveys[id], n = svUnshared(id, all).length;
+  if (!n && !all) return modal(`<h3>運営LINEに共有</h3><p>前回の共有${sv.sharedAt ? `（${new Date(sv.sharedAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}）` : ""}のあとに、新しい回答はありません。</p>
+    <div class="mact"><button class="btn" onclick="openSvShare('${id}',true)">これまでの回答を全部共有する</button><button class="btn pri" onclick="closeModal()">閉じる</button></div>`);
+  const t = svShareText(id, all);
+  ui.svShareT = t;
+  modal(`<h3>運営LINEに共有${all ? "（これまでの回答すべて）" : ""}</h3>
+    <p class="hint">運営のグループLINEに送ってください。送ると、ここに入った回答は次から入りません。${sv.sharedAt ? `前回の共有：${new Date(sv.sharedAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : "まだ一度も共有していません。"}</p>
+    <pre style="white-space:pre-wrap;background:#faf9f5;border:1px solid var(--line);border-radius:8px;padding:12px;max-height:50vh;overflow:auto;font-family:inherit;font-size:14px;line-height:1.7">${esc(t)}</pre>
+    <div class="hint">パソコンでLINEが開かないときは「コピー」して、LINEに貼り付けてください。</div>
+    <div class="mact">${!all ? `<button class="btn" style="margin-right:auto" onclick="openSvShare('${id}',true)">全部の回答で作る</button>` : ""}<button class="btn" onclick="copyText(ui.svShareT,this);markSvShared('${id}')">コピー</button><button class="btn pri" style="background:#06c755;border-color:#06c755" onclick="markSvShared('${id}');window.open('https://line.me/R/share?text='+encodeURIComponent(ui.svShareT),'_blank')">LINEで送る</button></div>`);
+}
+async function markSvShared(id) {
+  const now = Date.now(); state.surveys[id].sharedAt = now; render();
+  await save("PATCH", `surveys/${id}`, { sharedAt: now });
+}
+function openSvText(id, t, qid) {
+  const sv = state.surveys[id], q = svQs(sv).find(q => q.id === qid), a = svLatest(id)[t], m = svTargets(id).find(x => x.t === t)?.m;
+  modal(`<h3>${esc(m ? svName(m) : "")}<span class="meta" style="font-weight:400">　${new Date(a.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></h3>
+    <div class="meta" style="margin-bottom:6px">${esc(q?.label || "")}</div>
+    <div style="white-space:pre-wrap;line-height:1.8;background:#faf9f5;border:1px solid var(--line);border-radius:8px;padding:12px 14px;max-height:60vh;overflow:auto">${esc(svAnsText(q, a.answers?.[qid]))}</div>
+    <div class="mact"><button class="btn pri" onclick="closeModal()">閉じる</button></div>`);
 }
 function svSumText(id) {
   const sv = state.surveys[id], qs = svQs(sv), ans = svLatest(id), done = svTargets(id).filter(x => ans[x.t]);
