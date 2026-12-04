@@ -1049,7 +1049,8 @@ function renderArrears() {
       <div class="noprint" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn sm" onclick="openArrear('${r.m.id}')">＋ この会員に追加</button>
         ${Object.entries(CHECK).map(([k, v]) => `<button class="btn sm ${(r.m.gainCheck || "unchecked") === k ? "pri" : ""}" onclick="setCheck('${r.m.id}','${k}')">${v}</button>`).join("")}
-        <button class="btn sm" style="margin-left:auto" onclick="go('detail','${r.m.id}')">会員ページへ</button>
+        ${r.open > 1 ? `<button class="btn sm" style="margin-left:auto;border-color:#9fc5a8;color:#2f6b3f" onclick="openSettleBulk('${r.m.id}')">まとめて精算済みにする</button>` : ""}
+        <button class="btn sm" style="${r.open > 1 ? "" : "margin-left:auto"}" onclick="go('detail','${r.m.id}')">会員ページへ</button>
       </div>
       </div>
     </div>`).join("") : `<div class="card empty">該当する会員はいません</div>`}`;
@@ -1107,6 +1108,31 @@ function quickSettle(aid) {
     <div class="f"><label>誰が精算したか（任意）</label><input id="qsBy" value="${esc(ui.qsBy || "")}" placeholder="例：HAK立替、GAINから回収"></div></div>
     ${used.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 8px">${used.map(u => `<button class="btn sm" onclick="$('qsBy').value=this.textContent">${esc(u)}</button>`).join("")}</div>` : ""}
     <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="doQuickSettle('${aid}',true)">精算済みにする</button></div>`);
+}
+function openSettleBulk(mid) {
+  const m = state.members[mid] || {}, list = Object.entries(state.arrears).filter(([, a]) => a.memberId === mid && a.status !== "settled").map(([id, a]) => ({ id, ...a })).sort((a, b) => (a.date || "9").localeCompare(b.date || "9"));
+  const used = [...new Set(Object.values(state.arrears).map(a => a.settledBy).filter(Boolean))].slice(0, 6);
+  modal(`<h3>まとめて精算済みにする — ${esc(m.name || "")}${m.nick ? `（${esc(m.nick)}）` : ""}</h3>
+    <div class="f2"><div class="f"><label>精算日</label><input id="sbDate" type="date" value="${todayStr()}"></div>
+    <div class="f"><label>誰が精算したか（任意）</label><input id="sbBy" value="${esc(ui.qsBy || "")}" placeholder="例：GAINから入金"></div></div>
+    ${used.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 8px">${used.map(u => `<button class="btn sm" onclick="$('sbBy').value=this.textContent">${esc(u)}</button>`).join("")}</div>` : ""}
+    <label class="row" style="padding:6px 4px;font-weight:600"><input type="checkbox" checked onchange="document.querySelectorAll('.sbOn').forEach(e => e.checked = this.checked); sbCount()"> 全部を選ぶ</label>
+    <div style="max-height:45vh;overflow:auto">${list.map(a => `<label class="row" style="padding:7px 4px;border-bottom:1px solid var(--line);gap:8px"><input type="checkbox" class="sbOn" data-id="${a.id}" data-amt="${amtUnknown(a) ? 0 : arrAmt(a)}" checked onchange="sbCount()"><span class="meta" style="width:84px">${a.date ? fmtD(a.date) : "日付不明"}</span><span class="grow">${esc(a.item)}${a.qty != null ? ` <span class="meta">${a.qty}個</span>` : ""}</span><span>${amtUnknown(a) ? `<span class="tag t-orange">金額未確定</span>` : arrAmt(a).toLocaleString() + "円"}</span></label>`).join("")}</div>
+    <div class="mact"><span class="meta" id="sbCnt" style="margin-right:auto;align-self:center"></span><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="doSettleBulk()">精算済みにする</button></div>`);
+  sbCount();
+}
+function sbCount() {
+  const on = [...document.querySelectorAll(".sbOn:checked")];
+  $("sbCnt").textContent = `${on.length}件・${on.reduce((t, e) => t + Number(e.dataset.amt), 0).toLocaleString()}円`;
+}
+async function doSettleBulk() {
+  const ids = [...document.querySelectorAll(".sbOn:checked")].map(e => e.dataset.id);
+  if (!ids.length) return toast("1件以上選んでください");
+  const d = $("sbDate").value || todayStr(), by = $("sbBy").value.trim(), now = Date.now(), patch = {};
+  ui.qsBy = by;
+  ids.forEach(id => { const p = { status: "settled", settledDate: d, settledBy: by, updatedAt: now, by: auth?.email || "demo" }; Object.assign(state.arrears[id], p); Object.entries(p).forEach(([k, v]) => patch[`${id}/${k}`] = v); });
+  closeModal(); render(); toast(`${ids.length}件を精算済みにしました`);
+  await save("PATCH", "arrears", patch);
 }
 async function doQuickSettle(aid, on) {
   const data = on ? { status: "settled", settledDate: $("qsDate").value || todayStr(), settledBy: $("qsBy").value.trim() } : { status: "unpaid", settledDate: "", settledBy: "" };
