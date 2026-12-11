@@ -213,6 +213,8 @@ h3{font-size:15px;margin:0 0 8px}
 .carebox b{color:var(--red);margin-right:4px}
 @media (max-width:1200px){.hstats{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:900px){.hgrid{grid-template-columns:1fr}}
+/* 広い画面：カードを段組みにして、片側だけ長くならないように詰めて並べる */
+@media (min-width:901px){.hgrid{display:block;column-count:2;column-gap:16px}.hgrid>div{display:contents}.hgrid .card{break-inside:avoid;display:inline-block;width:100%;margin:0 0 16px}}
 @media (max-width:560px){.hstats{grid-template-columns:repeat(2,1fr)}}
 /* GAIN未入金：会員ごとに開閉 */
 .card.arr{padding:0;overflow:hidden}
