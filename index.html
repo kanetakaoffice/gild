@@ -664,6 +664,7 @@ function renderHome() {
     ${stat(`${Number(k.slice(5))}月の月額 未払い`, unpaid.length, "人", "支払い画面へ →", "go('pay')", unpaid.length ? "red" : "")}
     ${stat("GAIN未入金", arrTotal.toLocaleString(), "円", `${arrOpen.length}件${arrOpen.filter(amtUnknown).length ? `・金額未確定 ${arrOpen.filter(amtUnknown).length}件` : ""}`, "go('arrears')", arrTotal ? "red" : "")}
   </div>
+  ${bdayList(0).filter(x => x.d === 0).map(x => `<div class="card rowlink" style="border-color:#f0c9a8;background:#fdf3ea;margin:0 0 16px;padding:14px 16px" onclick="go('detail','${x.m.id}')"><b>🎂 今日は ${esc(x.m.nick || x.m.name)}さん（${esc(x.m.name)}）の${x.age}歳の誕生日です</b></div>`).join("")}
   ${svNewAll().map(x => `<div class="card rowlink" style="border-color:#c9dbc9;background:#f1f7f2;margin:0 0 16px;padding:14px 16px" onclick="ui.svSel='${x.id}';go('surveys')"><b>フォーム「${esc(x.title)}」に新しい回答が ${x.nw}件 あります</b><span class="meta">　回答 ${x.n} / ${x.all}人　押すと回答を開きます →</span></div>`).join("")}
   ${pendingSubs() ? `<div class="card rowlink" style="border-color:#ecd3a9;background:#fdf8ef;margin:0 0 16px;padding:14px 16px" onclick="go('arrears')"><b>GAIN未入金の回答フォームに、未処理の回答が ${pendingSubs()}件 あります</b><span class="meta">　押すとGAIN未入金の画面を開きます →</span></div>` : ""}
   <div class="hgrid">
@@ -682,6 +683,7 @@ function renderHome() {
       <div class="card" id="hCare"><h3 style="display:flex;align-items:center">運営の課題・やること<span class="cnt">${todo.length}</span><button class="btn sm" style="margin-left:auto" onclick="openIssue()">＋ 課題を追加</button></h3>
         ${todo.length ? cut(todo, "care").map(t => t.iss ? issRow(t.iss) : careRow(t)).join("") + more("care", todo.length) : `<div class="empty">未完了のものはありません</div>`}
       </div>
+      ${bdayCard()}
       <div class="card"><h3>フォローが必要<span class="cnt">${idle.length}</span><span class="meta" style="font-weight:400;margin-left:8px">MTGの対象の人のうち、${CONFIG.idleDays}日以上ミーティングなし・次回未定</span></h3>
         ${!membersArr().some(m => m.mtgOn) ? `<div class="empty">MTGの対象の会員がまだいません。MTG予約の画面の「MTGの対象・担当を設定」から設定してください。</div>` : idle.length ? cut(idle, "idle").map(m => `<div class="row rowlink" onclick="openRow('${m.id}')"><div class="grow">${nm(m)} ${courseTag(m.course)}<div class="meta">前回：${lastLabel(m.id, true)}</div></div><button class="btn sm" onclick="event.stopPropagation();openNext('${m.id}')">次回MTGを入れる</button></div>`).join("") + more("idle", idle.length) : `<div class="empty">該当する会員はいません</div>`}
       </div>
@@ -854,6 +856,7 @@ function renderDetail() {
       ${m.salonNo ? `<dt>サロンNo</dt><dd>${esc(m.salonNo)}</dd>` : ""}
       <dt>コース</dt><dd>${courseTag(m.course)}</dd>
       ${m.noFee ? "" : `<dt>MTG</dt><dd>${m.mtgOn ? `<span class="tag t-green">毎月のMTG対象</span> 担当：${hostName(m.host) || "未定"}` : `<span class="meta">対象外（必要なときだけ）</span>`}</dd>`}
+      <dt>生年月日</dt><dd>${m.birthDate ? `${fmtBirth(m.birthDate)}<span class="meta">（${ageOf(m.birthDate)}歳）</span>${bdayIn(m.birthDate) === 0 ? ` <span class="tag t-orange">今日が誕生日</span>` : ""}` : `<span class="meta">未登録</span>`}</dd>
       <dt>入会日</dt><dd>${fmtDY(m.joinDate)}</dd>
       ${payPartner(m) && !isSub(m) && !m.noFee ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">まとめて支払い</span>　<a href="javascript:void 0" onclick="go('detail','${m.payWith}')">${esc((payPartner(m).salonNo ? payPartner(m).salonNo + " " : "") + (payPartner(m).nick || payPartner(m).name))}</a><span class="meta">とまとめて支払い（支払いは相手の会員ページで管理）</span></dd>` : m.noFee && !isSub(m) ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">対象外</span>　<span class="meta">運営側の人のため、支払いの対象外</span></dd>` : isSub(m) ? `<dt>入会金・月額</dt><dd><span class="tag t-gray">対象外</span>　<span class="meta">${esc(subLabel(m).replace(/の別アカウント$/, ""))}でまとめて管理</span></dd>` : `
       ${(() => { const e = entryInfo(m); return `<dt>入会金</dt><dd>${yen(e.fee)}　<span class="tag ${e.st === "done" ? "t-green" : e.st === "part" ? "t-orange" : e.st === "free" ? "t-gray" : "t-red"}">${e.st === "done" ? "支払い済み" : e.st === "part" ? "分割で支払い中" : e.st === "free" ? "入会金なし" : "未払い"}</span>${e.st === "part" ? `　払った額 ${e.paid.toLocaleString()}円・<b class="red">残り ${e.rest.toLocaleString()}円</b>` : ""} <button class="btn sm" onclick="openEntry('${id}')">支払いを記録・確認</button>
@@ -1823,7 +1826,7 @@ async function readLog(mid) {
 const ROOT_LABEL = { members: "会員情報", payments: "月額の支払い", payouts: "講師料の支払い", arrears: "GAIN未入金", meetings: "ミーティング記録", logs: "対応記録", issues: "運営課題", formSubs: "フォームの回答", formConfig: "回答フォームの設定" };
 const F_LABEL = { name: "氏名", kana: "ふりがな", nick: "サロン名", salonNo: "サロンNo", course: "コース", status: "状態", joinDate: "入会日", leftDate: "退会日", fee: "月額", entryFee: "入会金", entryPaid: "入会金の支払い", entryPlan: "分割の約束", entryPays: "入会金の支払い", feeHistory: "月額の変更履歴",
   email: "メール", phone: "電話番号", contact: "LINE名など", nextMtg: "次回MTG", nextMtgTime: "開始時刻", referrerId: "紹介者", referrer: "紹介者", contractStatus: "契約書", contractDate: "締結日", goal: "目標", progress: "今の状況", goalLog: "目標・状況の履歴", memo: "メモ",
-  gainCheck: "聞き取り", mtgOn: "毎月のMTG対象", host: "MTGの担当", parentId: "まとめて管理する会員", payWith: "支払いをまとめる相手", noFee: "運営側", lecturer: "講師", lecturerPay: "講師料", lecturerFrom: "講師になった月", leaveReason: "退会の理由", leaveLog: "退会のやり取り", leaveChecks: "退会手続き",
+  gainCheck: "聞き取り", mtgOn: "毎月のMTG対象", host: "MTGの担当", parentId: "まとめて管理する会員", payWith: "支払いをまとめる相手", noFee: "運営側", birthDate: "生年月日", lecturer: "講師", lecturerPay: "講師料", lecturerFrom: "講師になった月", leaveReason: "退会の理由", leaveLog: "退会のやり取り", leaveChecks: "退会手続き",
   date: "日付", item: "商品", qty: "個数", unitPrice: "単価", amount: "金額", settledDate: "精算日", settledBy: "精算方法", evidence: "証拠", evStatus: "証拠の状況", evidenceNote: "証拠の保管場所", note: "メモ",
   host: "担当", notes: "議事録", care: "運営側でやること", careDone: "対応済み", next: "会員の宿題", title: "課題", plan: "方針", owners: "担当", due: "期限", doneAt: "完了", notes_: "経過メモ", checks: "チェックリスト", text: "内容", st: "状態", kind: "種類",
   processed: "処理", processedHow: "処理のしかた", deadline: "期限", closed: "受付終了", type: "種類" };
@@ -2353,6 +2356,7 @@ function openMember(id) {
     <div class="f"><label>まとめて管理する会員（別アカウントの場合）</label><select id="fParent"><option value="">なし（この会員を管理する）</option>${membersArr().filter(x => x.id !== id && !x.parentId).sort(byNo).map(x => `<option value="${x.id}" ${m.parentId === x.id ? "selected" : ""}>${esc((x.salonNo ? x.salonNo + " " : "") + x.name + (x.nick ? "（" + x.nick + "）" : ""))}</option>`).join("")}</select></div></div>
     <div class="f2"><div class="f"><label>氏名 *</label><input id="fName" value="${esc(m.name)}"></div>
     <div class="f"><label>ふりがな（並び替え用）</label><input id="fKana" value="${esc(m.kana)}"></div></div>
+    <div class="f2"><div class="f"><label>生年月日</label><input id="fBirth" type="date" value="${esc(m.birthDate || "")}" max="${todayStr()}"></div><div></div></div>
     <div class="f2"><div class="f"><label>サロン名</label><input id="fNick" value="${esc(m.nick)}"></div>
     <div class="f"><label>コース</label><select id="fCourse">${Object.entries(COURSES).map(([k, v]) => `<option value="${k}" ${m.course === k ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
     <label class="chk" style="color:inherit;font-size:14px;margin:0 0 8px"><input type="checkbox" id="fMtgOn" ${m.mtgOn ? "checked" : ""}>毎月のMTGの対象にする（最近入会した人・サポートが必要な人など）</label>
@@ -2405,7 +2409,7 @@ async function saveMember(id) {
   const num = v => v === "" ? null : Number(v);
   const data = {
     salonNo: $("fNo").value.trim(), host: $("fHost").value, mtgOn: $("fMtgOn").checked, parentId: $("fParent").value, noFee: $("fNoFee").checked, payWith: $("fPayWith").value, email: $("fEmail").value.trim(), phone: $("fPhone").value.trim(),
-    name, kana: $("fKana").value.trim(), nick: $("fNick").value.trim(), course: $("fCourse").value,
+    name, kana: $("fKana").value.trim(), birthDate: $("fBirth").value || "", nick: $("fNick").value.trim(), course: $("fCourse").value,
     joinDate: $("fJoin").value, status: $("fStatus").value, leftDate: ["left", "leaving"].includes($("fStatus").value) ? $("fLeft").value : "",
     leaveReason: $("fLeaveReason").value.trim(), leaveLog: $("fLeaveLog").value.trim(),
     entryFee: num($("fEntry").value), fee: num($("fFee").value), lecturer: $("fLec").checked, lecturerPay: $("fLec").checked ? num($("fLecPay").value) : null, lecturerFrom: $("fLec").checked ? $("fLecFrom").value : "", entryPaid: $("fEntryPaid").checked,
@@ -2536,6 +2540,77 @@ async function doSched() {
   for (const [id, pt] of Object.entries(patches)) await save("PATCH", `members/${id}`, pt);
 }
 
+/* ---------- 誕生日 ---------- */
+const fmtBirth = d => { const [y, mo, da] = d.split("-").map(Number); return `${y}年${mo}月${da}日`; };
+function ageOf(d, at) { const t = at ? new Date(at + "T00:00:00") : new Date(), [y, mo, da] = d.split("-").map(Number); let a = t.getFullYear() - y; if (t.getMonth() + 1 < mo || (t.getMonth() + 1 === mo && t.getDate() < da)) a--; return a; }
+// 次の誕生日まであと何日（今日なら0）
+function bdayIn(d) { const t = new Date(todayStr() + "T00:00:00"), [, mo, da] = d.split("-").map(Number); let n = new Date(t.getFullYear(), mo - 1, da); if (n < t) n = new Date(t.getFullYear() + 1, mo - 1, da); return Math.round((n - t) / 864e5); }
+const bdayMembers = () => membersArr().filter(m => m.birthDate && m.status !== "left" && !isSub(m));
+// add=0 今月、1 来月 … の誕生日の人（日付順）
+function bdayList(add) {
+  const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() + add); const mo = t.getMonth() + 1, y = t.getFullYear();
+  return bdayMembers().filter(m => Number(m.birthDate.slice(5, 7)) === mo).map(m => { const day = Number(m.birthDate.slice(8, 10)), date = `${y}-${String(mo).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    return { m, day, date, d: Math.round((new Date(date + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 864e5), age: y - Number(m.birthDate.slice(0, 4)) }; }).sort((a, b) => a.day - b.day);
+}
+function bdayCard() {
+  const all = membersArr().filter(m => m.status !== "left" && !isSub(m)), none = all.filter(m => !m.birthDate).length, mo = add => { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() + add); return t.getMonth() + 1; };
+  const row = x => `<div class="row rowlink" onclick="openRow('${x.m.id}')"><div style="width:74px;font-weight:600">${x.date.slice(5).replace("-", "/").replace(/^0/, "").replace("/0", "/")}(${WDN[new Date(x.date + "T00:00:00").getDay()]})</div><div class="grow"><span class="nm">${esc(x.m.name)}</span>${x.m.nick ? ` <span class="meta">（${esc(x.m.nick)}）</span>` : ""}<div class="meta">${x.age}歳になります</div></div>${x.d === 0 ? `<span class="tag t-orange">今日</span>` : x.d > 0 ? `<span class="meta">あと${x.d}日</span>` : `<span class="meta" style="color:#aaa">済</span>`}</div>`;
+  const sec = add => { const l = bdayList(add); return `<div class="meta" style="margin:10px 0 2px;font-weight:600;color:var(--ink)">${mo(add)}月<span style="font-weight:400">　${l.length}人</span></div>${l.length ? l.map(row).join("") : `<div class="meta" style="padding:4px 0">いません</div>`}`; };
+  return `<div class="card" id="hBday"><h3 style="display:flex;align-items:center;gap:6px">誕生日<span class="meta" style="font-weight:400">今月・来月</span><button class="btn sm" style="margin-left:auto" onclick="openBdayShare()">運営LINEに共有</button></h3>
+    ${bdayMembers().length ? sec(0) + sec(1) : `<div class="empty">まだ誰の生年月日も登録されていません</div>`}
+    ${none ? `<div class="meta" style="margin-top:10px">生年月日が未登録：${none}人　<a href="#" onclick="openBirthImport();return false">まとめて読み込む</a></div>` : ""}</div>`;
+}
+function openBdayShare() {
+  const L = [];
+  [0, 1].forEach(add => { const l = bdayList(add), t = new Date(); t.setDate(1); t.setMonth(t.getMonth() + add);
+    L.push(`【${t.getMonth() + 1}月の誕生日】${l.length}人`); l.forEach(x => L.push(`・${Number(x.date.slice(5, 7))}/${x.day}(${WDN[new Date(x.date + "T00:00:00").getDay()]}) ${x.m.salonNo ? x.m.salonNo + " " : ""}${x.m.nick || x.m.name}（${x.m.name}）${x.age}歳`)); if (!l.length) L.push("・いません"); L.push(""); });
+  ui.bdT = L.join("\n").trim();
+  modal(`<h3>誕生日を運営LINEに共有</h3><pre style="white-space:pre-wrap;background:#faf9f5;border:1px solid var(--line);border-radius:8px;padding:12px;max-height:50vh;overflow:auto;font-family:inherit;font-size:14px;line-height:1.7">${esc(ui.bdT)}</pre>
+    <div class="hint">パソコンでLINEが開かないときは「コピー」して、LINEに貼り付けてください。</div>
+    <div class="mact"><button class="btn" onclick="copyText(ui.bdT,this)">コピー</button><button class="btn pri" style="background:#06c755;border-color:#06c755" onclick="window.open('https://line.me/R/share?text='+encodeURIComponent(ui.bdT),'_blank')">LINEで送る</button></div>`);
+}
+// 買取システムなどからコピーした文章を読み込んで、生年月日を会員に入れる
+function openBirthImport() {
+  modal(`<h3>生年月日をまとめて読み込む</h3>
+    <p class="hint">GILD買取システムの会員一覧（生年月日が出ている画面）を全部選んでコピーし、そのまま貼り付けてください。スプレッドシートやCSVでも大丈夫です。<br>
+    サロンナンバーか氏名で会員を探して、その近くにある生年月日を読み取ります。登録日などの最近の日付は生年月日として扱いません。<br>保存する前に、読み取った結果を確認できます。</p>
+    <div class="f"><textarea id="biTxt" style="min-height:220px" placeholder="ここに貼り付け"></textarea></div>
+    <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="parseBirthImport()">読み取る</button></div>`);
+}
+function parseBirthImport() {
+  const txt = $("biTxt").value; if (!txt.trim()) return toast("貼り付けてください");
+  const ms = membersArr(), byNoMap = {}, byName = {}, norm = v => String(v || "").replace(/[\s　]/g, "");
+  ms.forEach(m => { if (m.salonNo) byNoMap[m.salonNo] = m; if (m.name) byName[norm(m.name)] = m; });
+  const maxY = new Date().getFullYear() - 10, res = {}, stray = [];
+  let cur = null, curAt = -1, pos = 0;
+  const toks = txt.split(/[\t\n,]|\s{2,}/).map(x => x.trim()).filter(Boolean);
+  toks.forEach(tk => { pos++;
+    if (/^\d{4}$/.test(tk) && byNoMap[tk]) { cur = byNoMap[tk]; curAt = pos; return; }
+    if (byName[norm(tk)]) { if (!cur || cur.id !== byName[norm(tk)].id) { cur = byName[norm(tk)]; curAt = pos; } return; }
+    const mt = tk.match(/^(19\d{2}|20\d{2})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/) || tk.match(/^(19\d{2}|20\d{2})(\d{2})(\d{2})$/);
+    if (!mt) return;
+    const y = Number(mt[1]), mo = Number(mt[2]), d = Number(mt[3]);
+    if (y > maxY || mo < 1 || mo > 12 || d < 1 || d > 31) return;
+    const iso = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    if (cur && pos - curAt < 40 && !res[cur.id]) res[cur.id] = iso; else stray.push(iso);
+  });
+  const rows = Object.entries(res).map(([id, d]) => ({ m: ms.find(x => x.id === id), d })).sort((a, b) => byNo(a.m, b.m));
+  ui.biRes = res;
+  const st = r => !r.m.birthDate ? `<span class="tag t-green">新しく入る</span>` : r.m.birthDate === r.d ? `<span class="tag t-gray">同じ</span>` : `<span class="tag t-orange">変わる（今：${fmtBirth(r.m.birthDate)}）</span>`;
+  const miss = ms.filter(m => m.status !== "left" && !isSub(m) && !m.birthDate && !res[m.id]);
+  modal(`<h3>読み取った結果</h3>
+    <p class="hint">${rows.length}人の生年月日を読み取りました。${stray.length ? `会員が分からなかった日付が ${stray.length}件ありました。` : ""}内容を確認して「保存」を押してください。</p>
+    <div style="max-height:45vh;overflow:auto">${rows.length ? rows.map(r => `<label class="row" style="padding:6px 4px;border-bottom:1px solid var(--line);gap:8px"><input type="checkbox" class="biOn" data-id="${r.m.id}" ${r.m.birthDate === r.d ? "" : "checked"}><span class="meta" style="width:42px">${esc(r.m.salonNo || "")}</span><span class="grow">${esc(r.m.name)}${r.m.nick ? ` <span class="meta">${esc(r.m.nick)}</span>` : ""}</span><span style="white-space:nowrap">${fmtBirth(r.d)}<span class="meta">（${ageOf(r.d)}歳）</span></span>${st(r)}</label>`).join("") : `<div class="empty">生年月日を読み取れませんでした。生年月日が表示されている画面をコピーしているか確認してください。</div>`}</div>
+    ${miss.length ? `<details style="margin-top:10px"><summary class="meta" style="cursor:pointer">まだ生年月日が入っていない人：${miss.length}人</summary><div class="meta" style="margin-top:6px;line-height:1.8">${miss.sort(byNo).map(m => esc(`${m.salonNo || ""} ${m.name}`)).join("、")}</div></details>` : ""}
+    <div class="mact"><button class="btn" onclick="openBirthImport()">貼り付け直す</button><button class="btn pri" onclick="saveBirthImport()" ${rows.length ? "" : "disabled"}>保存</button></div>`);
+}
+async function saveBirthImport() {
+  const ids = [...document.querySelectorAll(".biOn:checked")].map(e => e.dataset.id); if (!ids.length) return toast("保存するものがありません");
+  const patch = {}; ids.forEach(id => { state.members[id].birthDate = ui.biRes[id]; patch[`${id}/birthDate`] = ui.biRes[id]; });
+  closeModal(); render(); toast(`${ids.length}人の生年月日を保存しました`);
+  await save("PATCH", "members", patch);
+}
+
 /* ---------- まとめて登録・書き出し ---------- */
 function openBulk() {
   modal(`<h3>会員をまとめて登録</h3>
@@ -2562,7 +2637,7 @@ async function doBulk() {
   if (!lines.length) { alert("登録できる行がありません"); return; }
   const split = l => (l.includes("\t") ? l.split("\t") : l.split(",")).map(x => x.trim());
   const alias = { salonNo: /サロン\s*(No|ナンバー|番号)|^No$/i, name: /^氏名$|^名前$/, kana: /ふりがな|フリガナ|かな/, nick: /あだ名|サロン名|ニックネーム/,
-    course: /コース|プラン/, status: /状態/, email: /メール/, phone: /電話/, joinDate: /入会日|登録日/, fee: /月額/ };
+    course: /コース|プラン/, status: /状態/, email: /メール/, phone: /電話/, birthDate: /生年月日|誕生日/, joinDate: /入会日|登録日/, fee: /月額/ };
   let cols = null, start = 0;
   const head = split(lines[0]);
   if (head.some(h => /氏名|名前/.test(h))) {
@@ -2579,7 +2654,7 @@ async function doBulk() {
     if (no) exist.add(no);
     const fee = g("fee").replace(/[^\d]/g, "");
     add[uid()] = { salonNo: no, name, kana: g("kana"), nick: g("nick"), course: normCourse(g("course")), status: normStatus(g("status")),
-      email: g("email"), phone: g("phone"), joinDate: normDate(g("joinDate")), fee: fee ? Number(fee) : null, entryPaid: false, createdAt: Date.now() };
+      email: g("email"), phone: g("phone"), birthDate: normDate(g("birthDate")), joinDate: normDate(g("joinDate")), fee: fee ? Number(fee) : null, entryPaid: false, createdAt: Date.now() };
   }
   const n = Object.keys(add).length;
   if (!n) { alert(skip ? `すべて登録済みのサロンNoでした（${skip}件）` : "登録できる行がありません"); return; }
@@ -2588,8 +2663,8 @@ async function doBulk() {
 }
 function exportCSV() {
   const k = curYM();
-  const head = ["サロンNo", "氏名", "ふりがな", "サロン名", "コース", "状態", "入会日", "入会金", "入会金支払い", "月額", `${k}支払い`, "次回MTG", "前回MTG", "運営側でやること（未対応）", "メール", "電話番号", "LINE名など", "メモ", "紹介者", "契約書", "締結日", "目標", "今の状況", "注意・違反の件数"];
-  const rows = membersArr().map(m => [m.salonNo, m.name, m.kana, m.nick, COURSES[m.course], STATUS[m.status || "active"], m.joinDate, m.entryFee, (e => e.st === "done" ? "済" : e.st === "part" ? `一部（残り${e.rest}円）` : "未")(entryInfo(m)), feeFor(m, k), isPaid(m.id, k) ? "済" : "未", m.nextMtg, lastMtg(m.id), openCare(m.id).length, m.email, m.phone, m.contact, m.memo, refName(m), CONTRACT[m.contractStatus || "none"], m.contractDate, m.goal, m.progress, warnCount(m.id)]);
+  const head = ["サロンNo", "氏名", "ふりがな", "生年月日", "サロン名", "コース", "状態", "入会日", "入会金", "入会金支払い", "月額", `${k}支払い`, "次回MTG", "前回MTG", "運営側でやること（未対応）", "メール", "電話番号", "LINE名など", "メモ", "紹介者", "契約書", "締結日", "目標", "今の状況", "注意・違反の件数"];
+  const rows = membersArr().map(m => [m.salonNo, m.name, m.kana, m.birthDate || "", m.nick, COURSES[m.course], STATUS[m.status || "active"], m.joinDate, m.entryFee, (e => e.st === "done" ? "済" : e.st === "part" ? `一部（残り${e.rest}円）` : "未")(entryInfo(m)), feeFor(m, k), isPaid(m.id, k) ? "済" : "未", m.nextMtg, lastMtg(m.id), openCare(m.id).length, m.email, m.phone, m.contact, m.memo, refName(m), CONTRACT[m.contractStatus || "none"], m.contractDate, m.goal, m.progress, warnCount(m.id)]);
   const csv = [head, ...rows].map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
