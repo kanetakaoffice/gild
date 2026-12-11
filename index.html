@@ -2556,15 +2556,18 @@ function bdayList(add) {
 }
 function bdayCard() {
   const all = membersArr().filter(m => m.status !== "left" && !isSub(m)), none = all.filter(m => !m.birthDate).length, mo = add => { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() + add); return t.getMonth() + 1; };
-  const row = x => `<div class="row rowlink" onclick="openRow('${x.m.id}')"><div style="width:74px;font-weight:600">${x.date.slice(5).replace("-", "/").replace(/^0/, "").replace("/0", "/")}(${WDN[new Date(x.date + "T00:00:00").getDay()]})</div><div class="grow"><span class="nm">${esc(x.m.name)}</span>${x.m.nick ? ` <span class="meta">（${esc(x.m.nick)}）</span>` : ""}<div class="meta">${x.age}歳になります</div></div>${x.d === 0 ? `<span class="tag t-orange">今日</span>` : x.d > 0 ? `<span class="meta">あと${x.d}日</span>` : `<span class="meta" style="color:#aaa">済</span>`}</div>`;
+  const row = x => `<div class="row rowlink" onclick="openRow('${x.m.id}')"><div style="width:74px;font-weight:600">${x.date.slice(5).replace("-", "/").replace(/^0/, "").replace("/0", "/")}(${WDN[new Date(x.date + "T00:00:00").getDay()]})</div><div class="grow"><span class="nm">${esc(x.m.name)}</span>${x.m.nick ? ` <span class="meta">（${esc(x.m.nick)}）</span>` : ""}<div class="meta">${x.age}歳${x.d < 0 ? "になりました" : "になります"}</div></div>${x.d === 0 ? `<span class="tag t-orange">今日</span>` : x.d > 0 ? `<span class="meta">あと${x.d}日</span>` : `<span class="meta" style="color:#aaa">済</span>`}</div>`;
+  const off = ui.bdOff || 0, ymOf = add => { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() + add); return `${t.getFullYear()}年${t.getMonth() + 1}月`; };
   const sec = add => { const l = bdayList(add); return `<div class="meta" style="margin:10px 0 2px;font-weight:600;color:var(--ink)">${mo(add)}月<span style="font-weight:400">　${l.length}人</span></div>${l.length ? l.map(row).join("") : `<div class="meta" style="padding:4px 0">いません</div>`}`; };
-  return `<div class="card" id="hBday"><h3 style="display:flex;align-items:center;gap:6px">誕生日<span class="meta" style="font-weight:400">今月・来月</span><button class="btn sm" style="margin-left:auto" onclick="openBdayShare()">運営LINEに共有</button></h3>
-    ${bdayMembers().length ? sec(0) + sec(1) : `<div class="empty">まだ誰の生年月日も登録されていません</div>`}
+  const nav = `<div style="display:flex;align-items:center;gap:8px;margin:4px 0 2px"><button class="btn sm" onclick="ui.bdOff=(ui.bdOff||0)-1;render()" aria-label="前の月">◀</button><b style="min-width:120px;text-align:center">${ymOf(off)}・${mo(off + 1)}月</b><button class="btn sm" onclick="ui.bdOff=(ui.bdOff||0)+1;render()" aria-label="次の月">▶</button>${off ? `<button class="btn sm" onclick="ui.bdOff=0;render()">今月に戻る</button>` : ""}</div>`;
+  return `<div class="card" id="hBday"><h3 style="display:flex;align-items:center;gap:6px">誕生日<button class="btn sm" style="margin-left:auto" onclick="openBdayShare()">運営LINEに共有</button></h3>
+    ${bdayMembers().length ? nav + sec(off) + sec(off + 1) : `<div class="empty">まだ誰の生年月日も登録されていません</div>`}
     ${none ? `<div class="meta" style="margin-top:10px">生年月日が未登録：${none}人　<a href="#" onclick="openBirthImport();return false">まとめて読み込む</a></div>` : ""}</div>`;
 }
 function openBdayShare() {
   const L = [];
-  [0, 1].forEach(add => { const l = bdayList(add), t = new Date(); t.setDate(1); t.setMonth(t.getMonth() + add);
+  const off = ui.bdOff || 0;
+  [off, off + 1].forEach(add => { const l = bdayList(add), t = new Date(); t.setDate(1); t.setMonth(t.getMonth() + add);
     L.push(`【${t.getMonth() + 1}月の誕生日】${l.length}人`); l.forEach(x => L.push(`・${Number(x.date.slice(5, 7))}/${x.day}(${WDN[new Date(x.date + "T00:00:00").getDay()]}) ${x.m.salonNo ? x.m.salonNo + " " : ""}${x.m.nick || x.m.name}（${x.m.name}）${x.age}歳`)); if (!l.length) L.push("・いません"); L.push(""); });
   ui.bdT = L.join("\n").trim();
   modal(`<h3>誕生日を運営LINEに共有</h3><pre style="white-space:pre-wrap;background:#faf9f5;border:1px solid var(--line);border-radius:8px;padding:12px;max-height:50vh;overflow:auto;font-family:inherit;font-size:14px;line-height:1.7">${esc(ui.bdT)}</pre>
