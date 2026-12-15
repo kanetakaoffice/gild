@@ -2592,9 +2592,24 @@ function bdayCard() {
   const off = ui.bdOff || 0, ymOf = add => { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() + add); return `${t.getFullYear()}年${t.getMonth() + 1}月`; };
   const sec = add => { const l = bdayList(add); return `<div style="margin:12px 0 4px;padding:6px 12px;border-radius:8px;background:${add === 0 ? "#f6ecd9" : "#f3f1ec"};border-left:4px solid ${add === 0 ? "var(--gold)" : "#c9c2b4"};display:flex;align-items:center;gap:10px"><b style="font-size:16px;color:${add === 0 ? "#8a6a2c" : "var(--ink)"}">${mo(add)}月</b><span class="meta">${l.length}人</span>${add === 0 ? `<span class="tag t-orange" style="margin-left:auto">今月</span>` : ""}</div>${l.length ? l.map(row).join("") : `<div class="meta" style="padding:4px 0">いません</div>`}`; };
   const nav = `<div style="display:flex;align-items:center;gap:8px;margin:4px 0 2px"><button class="btn sm" onclick="ui.bdOff=(ui.bdOff||0)-1;render()" aria-label="前の月">◀</button><b style="min-width:120px;text-align:center">${ymOf(off)}・${mo(off + 1)}月</b><button class="btn sm" onclick="ui.bdOff=(ui.bdOff||0)+1;render()" aria-label="次の月">▶</button>${off ? `<button class="btn sm" onclick="ui.bdOff=0;render()">今月に戻る</button>` : ""}</div>`;
-  return `<div class="card" id="hBday"><h3 style="display:flex;align-items:center;gap:6px">誕生日<button class="btn sm" style="margin-left:auto" onclick="openBdayShare()">運営LINEに共有</button></h3>
+  return `<div class="card" id="hBday"><h3 style="display:flex;align-items:center;gap:6px">誕生日<button class="btn sm" style="margin-left:auto" onclick="openBdayAll()">全員の一覧</button><button class="btn sm" onclick="openBdayShare()">運営LINEに共有</button></h3>
     ${bdayMembers().length ? nav + sec(off) + sec(off + 1) : `<div class="empty">まだ誰の生年月日も登録されていません</div>`}
     ${none ? `<div class="meta" style="margin-top:10px">生年月日が未登録：${none}人　<a href="#" onclick="openBirthImport();return false">まとめて読み込む</a></div>` : ""}</div>`;
+}
+// 全員の誕生日を1月〜12月の順に並べた文章（コピー用）
+function openBdayAll() {
+  const list = bdayMembers().sort((a, b) => a.birthDate.slice(5).localeCompare(b.birthDate.slice(5)) || byNo(a, b)), L = ["【GILD 会員の誕生日一覧】" + `${list.length}人`];
+  for (let mo = 1; mo <= 12; mo++) {
+    const g = list.filter(m => Number(m.birthDate.slice(5, 7)) === mo); if (!g.length) continue;
+    L.push("", `■${mo}月（${g.length}人）`);
+    g.forEach(m => L.push(`・${mo}/${Number(m.birthDate.slice(8, 10))} ${m.salonNo ? m.salonNo + " " : ""}${m.nick || m.name}（${m.name}）${m.birthDate.slice(0, 4)}年生まれ・${ageOf(m.birthDate)}歳`));
+  }
+  const none = membersArr().filter(m => m.status !== "left" && !isSub(m) && !m.birthDate).sort(byNo);
+  if (none.length) L.push("", `■生年月日が未登録（${none.length}人）`, ...none.map(m => `・${m.salonNo ? m.salonNo + " " : ""}${m.nick || m.name}（${m.name}）`));
+  ui.bdAllT = L.join("\n");
+  modal(`<h3>全員の誕生日</h3><p class="hint">退会した人は入っていません。月日の順に並んでいます。</p>
+    <pre style="white-space:pre-wrap;background:#faf9f5;border:1px solid var(--line);border-radius:8px;padding:12px;max-height:55vh;overflow:auto;font-family:inherit;font-size:14px;line-height:1.7">${esc(ui.bdAllT)}</pre>
+    <div class="mact"><button class="btn" onclick="closeModal()">閉じる</button><button class="btn pri" onclick="copyText(ui.bdAllT,this)">コピー</button></div>`);
 }
 function openBdayShare() {
   const L = [];
