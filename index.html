@@ -1976,10 +1976,11 @@ function renderSurvey(id) {
     return `<div class="card svq svtext"><h3>${esc(q.label)}<span class="cnt">${rs.length}</span></h3>${rs.length ? rs.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><span class="meta">${esc(svName(x.m))}</span><div style="white-space:pre-wrap">${esc(ans[x.t].answers[q.id])}</div></div></div>`).join("") : `<div class="empty" style="padding:6px 0">記入なし</div>`}</div>`;
   }).join("");
   const table = `<div class="card"><div class="scroll"><table class="tbl svlist"><tr><th>会員</th>${qs.map(q => `<th class="${q.type === "text" ? "svtxt" : ""}">${esc(q.label)}</th>`).join("")}<th>回答日時</th></tr>
-    ${done.map(x => `<tr><td><a href="javascript:void 0" onclick="go('detail','${x.m.id}')">${esc(svName(x.m))}</a>${ans[x.t].count > 1 ? ` <span class="tag t-gray">${ans[x.t].count}回目</span>` : ""}</td>${qs.map(q => { const v = svAnsText(q, ans[x.t].answers?.[q.id]);
+    ${done.map(x => `<tr><td><a href="javascript:void 0" onclick="go('detail','${x.m.id}')">${esc(svName(x.m))}</a>${ans[x.t].count > 1 ? ` <span class="tag t-gray">${ans[x.t].count}回目</span>` : ""}${ans[x.t].proxy ? ` <span class="tag t-blue" title="${esc(ans[x.t].by || "")}">運営が入力</span>` : ""}<div><a href="javascript:void 0" class="meta" onclick="openSvProxy('${id}','${x.t}')">直す</a></div></td>${qs.map(q => { const v = svAnsText(q, ans[x.t].answers?.[q.id]);
       return q.type === "text" ? `<td class="svtxt">${v ? `<div class="svclamp" title="押すと全文を表示" onclick="openSvText('${id}','${x.t}','${q.id}')">${esc(v.replace(/\s*\n+\s*/g, " "))}</div>${v.length > 40 || v.includes("\n") ? `<div class="meta" style="cursor:pointer;color:var(--gold)" onclick="openSvText('${id}','${x.t}','${q.id}')">全文を見る ›</div>` : ""}` : ""}</td>` : `<td style="white-space:pre-wrap">${esc(v)}</td>`; }).join("")}<td class="meta">${new Date(ans[x.t].at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td></tr>`).join("")}</table></div></div>`;
   const notHtml = `<div class="card"><div class="dhead" style="margin-bottom:6px"><h3 style="margin:0">未回答<span class="cnt">${not.length}</span></h3>${not.length ? `<button class="btn sm" style="margin-left:auto" onclick="copyText(svNotText('${id}'),this)">名前をコピー</button>` : ""}</div>
-    ${not.length ? not.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${x.m.id}')">${esc(svName(x.m))}</a> <span class="meta">${esc(x.m.name)}</span></div></div>`).join("") : `<div class="empty">全員が回答しました</div>`}</div>`;
+    <p class="hint" style="margin:0 0 6px">口頭やLINEで返事をもらった人は「代わりに入力」で運営が回答を入れられます。</p>
+    ${not.length ? not.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><a href="javascript:void 0" onclick="go('detail','${x.m.id}')">${esc(svName(x.m))}</a> <span class="meta">${esc(x.m.name)}</span></div><button class="btn sm" onclick="openSvProxy('${id}','${x.t}')">代わりに入力</button></div>`).join("") : `<div class="empty">全員が回答しました</div>`}</div>`;
   const tab = (k, l) => `<button class="chip ${f === k ? "on" : ""}" onclick="ui.svTab='${k}';renderSurveys()">${l}</button>`;
   $("v-surveys").innerHTML = pbar(esc(sv.title || "（無題）"), `<button class="btn" onclick="ui.svSel=null;renderSurveys()">← 一覧へ</button><button class="btn" onclick="openSurvey('${id}')">編集</button>${(() => { const n = svUnshared(id).length; return `<button class="btn ${n ? "pri" : ""}" onclick="openSvShare('${id}')">運営LINEに共有${n ? `（新しい回答 ${n}件）` : ""}</button>`; })()}<button class="btn gold" onclick="openSvLinks('${id}')">送るURL・案内文</button>`) + `
   <div class="grid3" style="margin-bottom:14px">
@@ -2027,6 +2028,37 @@ function openSvShare(id, all) {
 async function markSvShared(id) {
   const now = Date.now(); state.surveys[id].sharedAt = now; render();
   await save("PATCH", `surveys/${id}`, { sharedAt: now });
+}
+// 口頭などで返事をもらった人の回答を、運営が代わりに入れる（直すときは新しい回答として追加され、最新が使われる）
+function openSvProxy(id, t) {
+  const sv = state.surveys[id], qs = svQs(sv), x = svTargets(id).find(v => v.t === t), prev = svLatest(id)[t]?.answers || {};
+  const field = (q, i) => {
+    const v = prev[q.id], head = `<label style="font-weight:600">${esc(q.label)}${q.required ? ` <span class="red">*</span>` : ""}</label>`;
+    if (q.type === "single") return `<div class="f">${head}<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${(q.options || []).map(o => `<label class="chip" style="cursor:pointer"><input type="radio" name="px${i}" value="${esc(o)}" ${v === o ? "checked" : ""}> ${esc(o)}</label>`).join("")}</div></div>`;
+    if (q.type === "multi") return `<div class="f">${head}<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${(q.options || []).map(o => `<label class="chip" style="cursor:pointer"><input type="checkbox" name="px${i}" value="${esc(o)}" ${Array.isArray(v) && v.includes(o) ? "checked" : ""}> ${esc(o)}</label>`).join("")}</div></div>`;
+    if (q.type === "number") return `<div class="f">${head}<input id="px${i}" type="number" inputmode="numeric" value="${esc(v ?? "")}"></div>`;
+    return `<div class="f">${head}<textarea id="px${i}" style="min-height:60px">${esc(v ?? "")}</textarea></div>`;
+  };
+  modal(`<h3>${svLatest(id)[t] ? "回答を直す" : "代わりに入力"} — ${esc(x ? svName(x.m) : "")}</h3>
+    <p class="hint">口頭やLINEで聞いた内容を入れてください。「運営が入力」と記録されます。</p>
+    ${qs.map(field).join("")}
+    <div class="mact"><button class="btn" onclick="closeModal()">キャンセル</button><button class="btn pri" onclick="saveSvProxy('${id}','${t}')">保存</button></div>`);
+}
+async function saveSvProxy(id, t) {
+  const sv = state.surveys[id], qs = svQs(sv), a = {};
+  for (const [i, q] of qs.entries()) {
+    let v;
+    if (q.type === "single") v = document.querySelector(`input[name="px${i}"]:checked`)?.value;
+    else if (q.type === "multi") { v = [...document.querySelectorAll(`input[name="px${i}"]:checked`)].map(e => e.value); if (!v.length) v = undefined; }
+    else { const r = $("px" + i).value.trim(); v = r === "" ? undefined : q.type === "number" ? Number(r) : r; }
+    if (v === undefined) { if (q.required) return toast(`「${q.label}」を選んでください`); continue; }
+    a[q.id] = v;
+  }
+  const x = svTargets(id).find(v => v.t === t), summary = [`【${sv.title}】${x ? svName(x.m) : ""}（運営が入力）`, ...qs.map((q, i) => `${i + 1}. ${q.label}：${Array.isArray(a[q.id]) ? a[q.id].join("・") : a[q.id] ?? "（未記入）"}`)].join("\n");
+  const rec = { answers: a, at: Date.now(), summary: summary.slice(0, 4900), proxy: true, by: auth?.email || "demo" }, k = uid();
+  state.surveyAns[id] = state.surveyAns[id] || {}; state.surveyAns[id][t] = state.surveyAns[id][t] || {}; state.surveyAns[id][t][k] = rec;
+  closeModal(); renderSurveys(); toast("回答を保存しました");
+  await save("PUT", `surveyAns/${id}/${t}/${k}`, rec);
 }
 function openSvText(id, t, qid) {
   const sv = state.surveys[id], q = svQs(sv).find(q => q.id === qid), a = svLatest(id)[t], m = svTargets(id).find(x => x.t === t)?.m;
